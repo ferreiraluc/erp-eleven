@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,6 +30,24 @@ function audit() {
   } }
 }
 const context = { lock, now, latestPicomatch: '4.0.7' }
+
+test('patched tar extracts the actual Capacitor templates through its async file API', async () => {
+  const require = createRequire(import.meta.url)
+  const cliPackage = require.resolve('@capacitor/cli/package.json')
+  const cliRequire = createRequire(cliPackage)
+  const { extract } = cliRequire('tar')
+  const assets = path.join(path.dirname(cliPackage), 'assets')
+  const archives = (await readdir(assets)).filter(name => name.endsWith('.tar.gz'))
+  assert.ok(archives.length >= 5)
+  const temporary = await mkdtemp(path.join(tmpdir(), 'eleven-capacitor-tar-'))
+  try {
+    for (const archive of archives) {
+      const destination = await mkdtemp(path.join(temporary, 'template-'))
+      await extract({ file: path.join(assets, archive), cwd: destination })
+      assert.ok((await readdir(destination)).length > 0, archive)
+    }
+  } finally { await rm(temporary, { recursive: true, force: true }) }
+})
 
 test('temporary acceptance preserves findings and covers only the reviewed root cause', () => {
   assert.deepEqual(evaluateAudit(audit(), context), { findings: 2, temporary: true })

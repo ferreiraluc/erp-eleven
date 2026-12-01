@@ -108,7 +108,7 @@ it('offers a reserved-order PDF natively without enqueueing a print or payment',
   expect(mock.share).toHaveBeenCalledTimes(1); expect(blob).not.toHaveBeenCalled()
   expect(document.body.textContent).toContain('Compartilhamento cancelado')
   const file = mock.share.mock.calls[0][0] as File
-  expect(file.name).toMatch(/^eleven-separacao-.*\.pdf$/); expect(file.type).toBe('application/pdf')
+  expect(file.name).toMatch(/^eleven-pedido-.*\.pdf$/); expect(file.type).toBe('application/pdf')
   button('Opções do PDF').click(); await settle()
   expect(mock.share).toHaveBeenCalledTimes(2); expect(mock.printTicket).not.toHaveBeenCalled(); expect(mock.dispatch).not.toHaveBeenCalled()
   const current = mock.share.mock.calls[1][1] as () => boolean

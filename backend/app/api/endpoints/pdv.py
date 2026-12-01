@@ -162,10 +162,20 @@ def create_sale(
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):
-    sale = create_sale_record(db, body, current_user)
-    db.commit()
-    db.refresh(sale)
-    return _sale_to_response(sale)
+    from ...services.pdv_checkout import previous_checkout
+    try:
+        previous, fingerprint = previous_checkout(db, body, current_user)
+        if previous:
+            return _sale_to_response(previous)
+        sale = create_sale_record(db, body, current_user)
+        sale.checkout_request_id = body.request_id
+        sale.checkout_fingerprint = fingerprint
+        db.commit()
+        db.refresh(sale)
+        return _sale_to_response(sale)
+    except Exception:
+        db.rollback()
+        raise
 
 
 def create_sale_record(db: Session, body: PdvSaleCreate, current_user: Usuario, *, frozen_usd_rate=None,

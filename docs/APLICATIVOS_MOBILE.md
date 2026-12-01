@@ -230,7 +230,7 @@ rodapé do login web. Não há publicação pública nas buscas das lojas nesta 
 A página tem recursos próprios, sem carregar o ERP ou exigir uma sessão, mas o
 aplicativo continua exigindo login e as mesmas permissões do servidor.
 
-- **Android:** APK privado definitivo **1.0.6**, com versão, tamanho e SHA-256,
+- **Android:** APK privado definitivo **1.0.7**, com versão, tamanho e SHA-256,
   assinado com chave de release estável. A identidade `com.elevenparispy.erp` é
   distinta do `.pilot`: instala separado do piloto e pede um novo login. Os dados
   continuam no ERP, sem migração ou cópia. Atualizações dessa versão devem preservar
@@ -468,3 +468,23 @@ Tamanho: 45.956.602 bytes. SHA-256:
 Android unit tests/lint/build e compilação iOS de simulador passaram. O teste
 físico de instalação/uso na rede da loja continua dependente dos aparelhos.
 A implantação web não atualiza automaticamente o APK incorporado.
+
+### Android 1.0.7 — atendimentos, pedidos e orçamentos
+
+O binário 1.0.7 (`versionCode=8`) inclui o editor compartilhado de pedidos/PDV,
+até 12 atendimentos independentes e recuperação de rascunhos na mesma sessão.
+Salvar orçamento não recebe pagamentos nem reserva estoque. O PDF pode ser
+compartilhado pelo fluxo nativo existente. A confirmação comum da venda passa
+a ter chave própria para recuperar uma resposta perdida sem duplicar a operação.
+
+A nova interface depende da atualização do APK, pois o frontend é incorporado
+ao aplicativo. Instalar por cima preserva package ID e certificado; não exige
+recriar a conta nem mudar as credenciais do Firebase. A validade da sessão,
+consulta offline e necessidade de internet para gravar operações continuam.
+
+Bundle de origem `bb8656b6bf34cef9a50efd23d38a764d0a1695a1`, com FCM.
+APK: 45.956.154 bytes; SHA-256
+`f2b626400e20e9016c2156f97841d7120bcd5f8d3288bf2b918d947cf43b66f4`.
+Assinatura v2/v3 e certificado mantidos; versão/package ID, ausência de debuggable
+e recursos Firebase conferidos. Testes/lint/build Android e compilação iOS de
+simulador passaram. Não foi realizada instalação física em aparelho da loja.

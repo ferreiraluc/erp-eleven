@@ -5,7 +5,7 @@ from ..models.access import AuditEvent
 
 EVENT_FIELDS = ('id', 'occurred_at', 'user_id', 'actor_name', 'source', 'action',
                 'module', 'entity', 'entity_id', 'request_id', 'route', 'method', 'status_code', 'changes')
-ORDER_ACTIONS = ('order_reserve', 'order_edit', 'order_payment', 'order_conditional_dispatch',
+ORDER_ACTIONS = ('order_quote', 'order_compose', 'order_reserve', 'order_edit', 'order_payment', 'order_conditional_dispatch',
                  'order_conditional_return', 'order_refund', 'order_cancel', 'order_checkout', 'orders_archived')
 
 

@@ -68,13 +68,19 @@ def view(snapshot):
 
 
 def render(snapshot):
-    width, height = int(snapshot['width']), int(snapshot['height'])
+    return render_view(view(snapshot), snapshot['width'], snapshot['height'])
+
+
+def render_view(data, width, height, *, code_drawing=None):
+    """Shared typography and geometry for sales, orders and quotations."""
+    width, height = int(width), int(height)
     if not 50 <= width <= 104 or (height != 0 and not 50 <= height <= 400):
         raise ValueError('Formato de ticket inválido.')
-    data = view(snapshot)
+    document_title = data.get('document_title', 'ELEVEN - Ticket de venta')
+    identity_label = data.get('identity_label', 'Ticket')
     output = io.BytesIO()
     doc = BaseDocTemplate(output, pagesize=(width*mm, (height or 991)*mm), leftMargin=3*mm, rightMargin=3*mm,
-                            topMargin=7*mm, bottomMargin=7*mm, title='ELEVEN - Ticket de venta', author='ELEVEN')
+                            topMargin=7*mm, bottomMargin=7*mm, title=document_title, author='ELEVEN')
     style = ParagraphStyle('ticket', fontName='Helvetica', fontSize=8, leading=10, spaceAfter=3, splitLongWords=True)
     strong = ParagraphStyle('strong', parent=style, fontName='Helvetica-Bold')
     small = ParagraphStyle('small', parent=style, fontSize=6.5, leading=8)
@@ -97,7 +103,7 @@ def render(snapshot):
     line(data['title'], logo)
     line(data['location'], center)
     line(data['email'], ParagraphStyle('email', parent=center, fontSize=7))
-    line('Ticket: '+data['code']+' | '+data['date'], ParagraphStyle('identity', parent=center, fontSize=7))
+    line(identity_label+': '+data['code']+' | '+data['date'], ParagraphStyle('identity', parent=center, fontSize=7))
     if data['copy']: line('COPIA', strong)
     if data['status_changed']: line(data['status'].upper(), strong)
     divider()
@@ -107,6 +113,7 @@ def render(snapshot):
         pair(item['calculation'], item['total'])
         if item['discount']: line('Descuento del artículo: '+item['discount'], small)
         if item['returned']: line('Cantidad devuelta: '+item['returned'], small)
+        for text in item.get('details', []): line(text, small)
         story.append(Spacer(1, 3))
     divider()
     totals_start = len(story)
@@ -117,18 +124,22 @@ def render(snapshot):
     if data['refunded']: pair('Importe devuelto', data['refunded'])
     story[totals_start:] = [KeepTogether(story[totals_start:])]
     divider()
-    line('PAGO', strong)
+    line(data.get('payment_title', 'PAGO'), strong)
     for payment in data['payments']:
         pair(payment['label'], payment['amount'])
         if payment['equivalent']: pair('Equivalente', payment['equivalent'], small)
     if data['change']: pair('Cambio', data['change'])
+    if data.get('payment_note'): line(data['payment_note'], small)
+    for label, value in data.get('payment_summary', []): pair(label, value)
     line('Vendedor: '+data['seller'])
     line('Cliente: '+data['customer'])
+    for text in data.get('details', []): line(text, small)
+    if data.get('notes'): line(data['notes'], small)
     divider()
-    drawing = barcode(snapshot['sale_id'])
+    drawing = code_drawing if code_drawing is not None else barcode(data['sale_id'])
     drawing.hAlign = 'CENTER'
     # Keep the bars and their readable code together, never scale below two printer dots.
-    story.append(KeepTogether([drawing, Spacer(1, 3), paragraph(data['code'], center)]))
+    story.append(KeepTogether([drawing, Spacer(1, 3), paragraph(data.get('code_caption', data['code']), center)]))
     line('ID: '+data['sale_id'], small)
     divider()
     story.append(KeepTogether([paragraph(text, center) for text in data['footer']]))
@@ -147,7 +158,7 @@ def render(snapshot):
         if height > 991:
             raise ValueError('O ticket excede 991 mm, o limite da Zebra ZD220 para um único comprovante. Reduza o conteúdo ou use outro formato de papel.')
         canvas = Canvas(output, pagesize=(width*mm, height*mm))
-        canvas.setTitle('ELEVEN - Ticket de venta')
+        canvas.setTitle(document_title)
         canvas.setAuthor('ELEVEN')
         canvas.setViewerPreference('PrintScaling', 'None')
         y = height*mm - 4*mm
@@ -162,8 +173,8 @@ def render(snapshot):
         canvas.saveState()
         canvas.setFont('Helvetica', 6)
         if document.page > 1:
-            canvas.drawCentredString(width*mm/2, height*mm-4*mm, 'ELEVEN | Ticket '+data['code'])
-        canvas.drawString(3*mm, 3*mm, 'Ticket '+data['code'])
+            canvas.drawCentredString(width*mm/2, height*mm-4*mm, 'ELEVEN | '+identity_label+' '+data['code'])
+        canvas.drawString(3*mm, 3*mm, identity_label+' '+data['code'])
         canvas.drawRightString((width-3)*mm, 3*mm, f'Pág. {document.page}')
         canvas.restoreState()
     frame = Frame(doc.leftMargin, doc.bottomMargin, doc.width, doc.height,

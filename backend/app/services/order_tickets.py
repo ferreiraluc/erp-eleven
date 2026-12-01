@@ -4,134 +4,110 @@ No sale, stock movement or payment is created here. Copies are explicit and
 request-keyed, and a queued snapshot never changes after the order is edited.
 """
 import hashlib
-import io
-import math
 from datetime import timedelta
 from decimal import Decimal
-from html import escape
 
 from fastapi import HTTPException
 from reportlab.graphics.barcode import qr
 from reportlab.graphics.shapes import Drawing
-from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import Paragraph, Spacer, HRFlowable, Table, TableStyle
 
 from ..models.assistant import utcnow
 from ..models.printing import PrintJob
 from . import order_reservations, pdv_receipts
 from .business_time import business_datetime
-from .pdv_receipt_layout import number
+from .pdv_receipt_layout import number, view as receipt_view, render_view
 
 SOURCE = 'order_reservation'
 
 
 def snapshot(db, order):
     data = order_reservations.detail(db, order)
-    # Only the bag document's fields, not live availability or full payment history.
+    # Freeze receipt data only: never embed live stock, customer documents or payment references.
     return {key: data[key] for key in (
         'id', 'numero_pedido', 'commerce_status', 'commerce_version', 'cliente_nome',
-        'vendedor_nome', 'reserved_at', 'delivered_at', 'refund_due_gs',
-        'usd_rate_gs', 'total_gs', 'paid_gs', 'balance_gs', 'notas',
+        'vendedor_nome', 'created_at', 'reserved_at', 'delivered_at', 'refund_due_gs',
+        'usd_rate_gs', 'subtotal_gs', 'desconto_gs', 'total_gs', 'paid_gs', 'balance_gs', 'notas',
     )} | {'width': 80, 'height': 0, 'items': [
         {key: item[key] for key in ('item_name', 'item_sku', 'item_size', 'item_color', 'quantity',
-                                   'returned_quantity', 'remaining_quantity', 'location')}
-        for item in data['items']]}
+                                   'returned_quantity', 'remaining_quantity', 'location', 'unit_price_gs', 'discount_gs', 'total_gs')}
+        for item in data['items']], 'payments': _payments(data)}
+
+
+def _payments(data):
+    """Net receipts after refunds; reversed deposits must not look like payments."""
+    rows = []
+    for payment in data.get('payments', []):
+        total = Decimal(str(payment.get('remaining_gs', payment.get('total', payment.get('amount_gs', 0)))))
+        if payment.get('reversed_at') or total <= 0:
+            continue
+        fee = Decimal(str(payment.get('card_fee', payment.get('card_fee_gs', 0)))) - sum(
+            (Decimal(refund['card_fee_gs']) for refund in payment.get('refunds', [])), Decimal(0))
+        rows.append(dict(method=payment['method'], currency=payment['currency'],
+            amount=str(payment.get('remaining_original', payment.get('amount', payment.get('amount_original', 0)))),
+            total=str(total), card_fee=str(fee)))
+    return rows
+
+
+def presentation(data):
+    """Reuse the sale's item/money formatting; only document and payment semantics differ."""
+    quote = data['commerce_status'] == 'quote'
+    conditional = bool(data.get('delivered_at'))
+    caption = 'PRESUPUESTO / ORÇAMENTO' if quote else 'ENTREGA EN CONDICIONAL' if conditional else 'PEDIDO SEPARADO'
+    date = data.get('reserved_at') or data.get('created_at')
+    payments = [] if quote else _payments(data)
+    normalized = dict(sale_id=data['id'], date=date, width=80, height=0,
+        usd_rate_gs=data['usd_rate_gs'], customer=data['cliente_nome'], seller=data['vendedor_nome'],
+        subtotal=data.get('subtotal_gs', data['total_gs']), discount=data.get('desconto_gs', '0'),
+        total=data['total_gs'], payments=payments,
+        items=[dict(name=item['item_name'], size=item.get('item_size'), color=item.get('item_color'),
+                    quantity=str(item['quantity']), unit=str(item.get('unit_price_gs', 0)),
+                    total=str(item.get('total_gs', 0)), discount=str(item.get('discount_gs', 0)))
+               for item in data['items']])
+    result = receipt_view(normalized)
+    def money(value):
+        return 'US$ ' + number(Decimal(str(value)) / Decimal(str(data['usd_rate_gs'])), 2)
+    def quantity(value):
+        return number(value, 3).rstrip('0').rstrip(',')
+    states = {'cancelled': 'RESERVA CANCELADA', 'completed': 'VENTA YA CONCLUIDA',
+              'conditional': 'PENDIENTE DE RESOLUCIÓN', 'returned': 'PIEZAS DEVUELTAS'}
+    details = [('Emitido: ' if quote else 'Separado: ') + business_datetime(date).strftime('%d/%m/%Y %H:%M'),
+               'Piezas: ' + quantity(sum(Decimal(str(item['quantity'])) for item in data['items']))]
+    if conditional:
+        remaining_label = 'Conservadas' if data['commerce_status'] == 'completed' else 'Por resolver'
+        details.append('Entregado: ' + business_datetime(data['delivered_at']).strftime('%d/%m/%Y %H:%M'))
+        for item, formatted in zip(data['items'], result['items']):
+            formatted['details'] = [f"Devueltas: {quantity(item.get('returned_quantity', 0))} · {remaining_label}: {quantity(item.get('remaining_quantity', item['quantity']))}"]
+    # Older immutable print jobs did not store item prices. Never invent them.
+    for item, formatted in zip(data['items'], result['items']):
+        if 'unit_price_gs' not in item:
+            formatted['calculation'], formatted['total'] = quantity(item['quantity']) + ' ×', ''
+    fees = sum((Decimal(payment['card_fee']) for payment in payments), Decimal(0))
+    summary = [] if quote else [('Recibido', money(Decimal(str(data['paid_gs'])) + fees)), ('Saldo pendiente', money(data['balance_gs']))]
+    if Decimal(str(data.get('refund_due_gs', 0))) > 0:
+        summary.append(('A devolver al cliente', money(data['refund_due_gs'])))
+    result.update(document_title='ELEVEN - ' + caption, identity_label='Orçamento' if quote else 'Pedido',
+        code=data['numero_pedido'], status=caption + (' · ' + states[data['commerce_status']] if data['commerce_status'] in states else ''),
+        status_changed=True, change=None, payment_title='PAGOS / PENDIENTE',
+        payment_note=('Pagos finales en el ticket de venta.' if Decimal(str(data['paid_gs'])) > 0
+                      else 'Sin pagos registrados. No confirma una venta.') if not payments else None,
+        payment_summary=summary, details=details, notes=data.get('notas'), code_caption='Abrir pedido en el ERP',
+        footer=['Orçamento sem reserva de estoque e sem pagamento. Valores sujeitos à confirmação.' if quote
+                else 'Piezas entregadas para elegir. Registre las devoluciones antes de concluir la venta.' if conditional
+                else 'Reservado hasta la conclusión o cancelación del pedido.',
+                'Comprobante de control. No confirma una venta ni un nuevo pago.'])
+    return result
 
 
 def render(data):
-    """A single measured page; never reverse or split the bag ticket."""
-    output = io.BytesIO()
-    width = 74 * mm
-    normal = ParagraphStyle('normal', fontName='Helvetica', fontSize=9, leading=12, spaceAfter=4)
-    strong = ParagraphStyle('strong', parent=normal, fontName='Helvetica-Bold')
-    small = ParagraphStyle('small', parent=normal, fontSize=7, leading=9)
-    center = ParagraphStyle('center', parent=normal, alignment=1)
-    title = ParagraphStyle('title', parent=center, fontName='Helvetica-Bold', fontSize=24, leading=28)
-    customer = ParagraphStyle('customer', parent=strong, fontSize=16, leading=19, spaceAfter=8)
-    story = []
-    def paragraph(text, style=normal):
-        return Paragraph(escape(str(text)), style)
-    def line(text, style=normal):
-        story.append(paragraph(text, style))
-    def divider():
-        story.extend([Spacer(1, 4), HRFlowable(width='100%', thickness=.5, color='#111111'), Spacer(1, 6)])
-    def money(value):
-        return 'US$ ' + number(Decimal(str(value)) / Decimal(str(data['usd_rate_gs'])), 2)
-
-    conditional = bool(data.get('delivered_at'))
-    remaining_label = 'Conservadas' if data['commerce_status'] == 'completed' else 'Por resolver'
-    caption = 'ENTREGA EN CONDICIONAL' if conditional else 'PEDIDO SEPARADO'
-    line('ELEVEN', title)
-    line(caption, ParagraphStyle('caption', parent=center, fontName='Helvetica-Bold', fontSize=11))
-    line(data['numero_pedido'], center)
-    divider()
-    status_label = {'cancelled': 'RESERVA CANCELADA', 'completed': 'VENTA YA CONCLUIDA',
-                    'conditional': 'PENDIENTE DE RESOLUCIÓN', 'returned': 'PIEZAS DEVUELTAS'}
-    if data['commerce_status'] in status_label:
-        line(status_label[data['commerce_status']], strong)
-    line(data['cliente_nome'], customer)
-    line('Vendedor: ' + (data['vendedor_nome'] or '-'))
-    line('Separado: ' + business_datetime(data['reserved_at']).strftime('%d/%m/%Y %H:%M'))
-    if conditional:
-        line('Entregado: ' + business_datetime(data['delivered_at']).strftime('%d/%m/%Y %H:%M'))
-    line('Revisión: ' + str(data['commerce_version']), small)
-    divider()
-    for item in data['items']:
-        table = Table([[paragraph(f"{item['quantity']} x", strong), paragraph(item['item_name'], strong)]], colWidths=[10*mm, width-10*mm])
-        table.setStyle(TableStyle([('VALIGN', (0, 0), (-1, -1), 'TOP'),
-                                  ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-                                  ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 3)]))
-        story.append(table)
-        line(' · '.join(str(value) for value in (item.get('item_size'), item.get('item_color'), 'Tienda' if item['location'] == 'loja' else 'Depósito') if value), small)
-        if item.get('item_sku'):
-            line(item['item_sku'], small)
-        if conditional:
-            line(f"Devueltas: {item.get('returned_quantity', 0)} · {remaining_label}: {item.get('remaining_quantity', item['quantity'])}", small)
-        story.append(Spacer(1, 4))
-    divider()
-    line('Piezas: ' + str(sum(item['quantity'] for item in data['items'])), strong)
-    if conditional:
-        line('Devueltas: ' + str(sum(item.get('returned_quantity', 0) for item in data['items'])))
-        line(remaining_label + ': ' + str(sum(item.get('remaining_quantity', item['quantity']) for item in data['items'])))
-    line('Total del pedido: ' + money(data['total_gs']), strong)
-    line('Recibido: ' + money(data['paid_gs']))
-    line('Saldo pendiente: ' + money(data['balance_gs']), strong)
-    if Decimal(str(data.get('refund_due_gs', 0))) > 0:
-        line('A devolver al cliente: ' + money(data['refund_due_gs']), strong)
-    if data.get('notas'):
-        divider()
-        line(data['notas'], small)
-    divider()
-    line('Piezas entregadas para elegir. Registre las devoluciones antes de concluir la venta.' if conditional
-         else 'Reservado hasta la conclusión o cancelación del pedido.', center)
-    line('Comprobante de control. No confirma una venta ni un nuevo pago.', ParagraphStyle('footer', parent=center, fontSize=7, leading=9))
+    # Same logo, typography, margins, item rows, dividers and totals as the sale.
+    # Keep the order's QR destination so it cannot be mistaken for a sale barcode.
     code = qr.QrCodeWidget('https://elevenparispy.com/#/pedidos?pedido_id=' + data['id'])
     bounds = code.getBounds()
     size = 23*mm
     drawing = Drawing(size, size, transform=[size/(bounds[2]-bounds[0]), 0, 0, size/(bounds[3]-bounds[1]), 0, 0])
     drawing.add(code)
-    drawing.hAlign = 'CENTER'
-    story.extend([Spacer(1, 4), drawing])
-    line('Abrir pedido en el ERP', ParagraphStyle('qrlabel', parent=center, fontSize=7))
-    measure = Canvas(io.BytesIO())
-    measured = [(flow, *flow.wrapOn(measure, width, 100000), flow.getSpaceBefore(), flow.getSpaceAfter()) for flow in story]
-    height = max(80, math.ceil((sum(h+b+a for _, _, h, b, a in measured)+8*mm)/mm))
-    if height > 991:
-        raise ValueError('O pedido excede o comprimento de um ticket contínuo (991 mm). Reduza as observações ou separe em pedidos menores.')
-    canvas = Canvas(output, pagesize=(80*mm, height*mm))
-    canvas.setTitle('ELEVEN - ' + caption + ' ' + data['numero_pedido'])
-    canvas.setAuthor('ELEVEN')
-    canvas.setViewerPreference('PrintScaling', 'None')
-    y = height*mm-4*mm
-    for flow, w, h, before, after in measured:
-        y -= before + h
-        flow.drawOn(canvas, 3*mm, y, _sW=width-w)
-        y -= after
-    canvas.showPage()
-    canvas.save()
-    return output.getvalue()
+    return render_view(presentation(data), 80, 0, code_drawing=drawing)
 
 
 def latest_job(db, order):
@@ -154,7 +130,7 @@ def enqueue(db, order, body, user):
                 existing.snapshot.get('commerce_version') != body.expected_version):
             raise HTTPException(409, 'Confirmação já utilizada em outro trabalho.')
         return existing
-    if order.commerce_status not in ('reserved', 'conditional'):
+    if order.commerce_status not in ('quote', 'reserved', 'conditional'):
         raise HTTPException(409, 'O pedido não está mais separado ou em condicional. Consulte seu histórico.')
     if body.expected_version != order.commerce_version:
         raise HTTPException(409, 'O pedido mudou. Atualize os dados antes de imprimir.')

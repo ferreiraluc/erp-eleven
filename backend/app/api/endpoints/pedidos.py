@@ -19,7 +19,7 @@ from ...services.rastreamento_sync import RastreamentoSyncService
 from ...services.customer_links import validate_order_customer, inherit_order_customer
 from ...models.rastreamento import Rastreamento
 from ...schemas.rastreamento import RastreamentoResponse
-from ...schemas.pedido_reserva import ReservaWrite, ReservaPayment, ReservaReason, ReservaCheckout, ReservaCommand, ReservaReturn, ReservaRefund
+from ...schemas.pedido_reserva import ReservaWrite, ReservaPayment, ReservaReason, ReservaCheckout, ReservaCommand, ReservaReturn, ReservaRefund, PedidoAtendimento
 from ...services import order_reservations
 from ...services.access_policy import orders_query
 from ...services.order_archive import listing_filter
@@ -50,6 +50,22 @@ def _commercial_scope(query, user):
 def _reservation_write(db, operation, *args):
     try:
         result = operation(db, *args)
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post('/atendimento')
+def salvar_atendimento(body: PedidoAtendimento, db: Session = Depends(get_db),
+                      user: Usuario = Depends(get_current_active_user)):
+    from ...models.pdv import PdvSale
+    from .pdv import _sale_to_response
+    try:
+        order = order_reservations.compose(db, body, user)
+        result = {'order': order_reservations.detail(db, order),
+                  'sale': _sale_to_response(db.get(PdvSale, order.sale_id)) if order.sale_id else None}
         db.commit()
         return result
     except Exception:
@@ -133,7 +149,7 @@ def listar_pagina_pedidos(
     status: Optional[PedidoStatus] = Query(None),
     tag_id: Optional[str] = Query(None),
     listing: Literal['current', 'archived', 'all'] = Query('current'),
-    commerce_status: Optional[Literal['reserved', 'conditional', 'returned', 'completed', 'cancelled', 'legacy']] = Query(None),
+    commerce_status: Optional[Literal['quote', 'reserved', 'conditional', 'returned', 'completed', 'cancelled', 'legacy']] = Query(None),
     db: Session = Depends(get_db),
     current_user: Usuario = Depends(get_current_active_user),
 ):

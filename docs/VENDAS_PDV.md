@@ -1,39 +1,79 @@
 # Gestor de Vendas do PDV
 
-## Concluir pedidos separados
+## Atendimentos, orçamentos e pedidos no mesmo PDV
 
-**Pedidos → Separar produtos** cria reservas por produto e local, sem registrar
-venda ou reduzir o saldo físico. **Receber / concluir no PDV** abre
-`/pdv?pedido_id=...` com cliente, vendedor, itens, preços e desconto do pedido.
-O carrinho comum do PDV fica preservado, separado dessa operação. Mudanças nos
-produtos/preços/desconto são feitas voltando à edição do pedido.
+O botão **+ Atendimento** abre outro carrinho independente (até 12 por aparelho).
+As abas mostram o cliente e a quantidade; alternar preserva produtos, desconto,
+cliente, pagamentos digitados e o formulário em andamento. Fechar uma aba com
+itens pede confirmação; operações sem resposta confirmada não podem ser fechadas.
+A conclusão do atendimento A não limpa o carrinho B.
 
-O recebimento permite o mesmo conjunto de moedas/métodos e a opção de repassar
-os 6% do cartão. **Registrar e manter separado** salva um pagamento efetivamente
-recebido, que pode ser parcial; pagar tudo não conclui a venda automaticamente.
-**Receber saldo, concluir e imprimir** aproveita os valores anteriores e registra
-somente o recebimento adicional mostrado. Quando o saldo já é zero, **Concluir
-venda e imprimir** não cria outro pagamento. Fiado não quita reservas.
+Rascunhos são guardados em `sessionStorage`, por usuário/perfil e aba do navegador,
+sem fotos nem cópia de saldo operacional. Recarregar recupera o rascunho, mas
+confirma os saldos em uma consulta limitada a 200 produtos. Logout, mudança de
+conta/permissão ou token novo limpa o estado em uso. Expiração da sessão às 21h
+continua valendo. Não é sincronização entre aparelhos nem venda offline: use
+**Salvar orçamento / pedido** para guardar o trabalho no servidor. Falha no
+armazenamento local exibe um aviso; nesse caso não feche o app antes de salvar.
 
-A cotação em dólares e os preços da separação ficam congelados. O câmbio inicial
-de recebimentos considera esse dólar e as relações atuais com real/euro; pode
-ser conferido e negociado no formulário. Cada recebimento guarda seu próprio
-valor, moeda, câmbio e data. O ticket final apresenta os pagamentos anteriores;
-o PDV cria a venda e movimenta as peças uma única vez na mesma transação.
-Pagamentos antecipados não entram como outra venda no BI nem como fiado.
+No seletor **Tipo do atendimento**:
 
-Na reserva, preços não são arredondados silenciosamente ao receber. **Total**
-arredonda dinheiro para o centavo suficiente e mostra o troco; outros métodos
-conservam o centavo inferior quando a conversão não for exata, deixando o saldo
-visível para completar em outra moeda ou ajustar explicitamente o pedido.
-Cartão com taxa segue o cálculo existente por `0,94`. Troco só é permitido na
-conclusão com dinheiro; depósitos mantidos na reserva não excedem o saldo.
+- **Venda no PDV:** mantém a conclusão com pagamento e ticket automático.
+- **Orçamento · sem reserva:** salva o resumo com preços, desconto, observações
+  e cliente opcional; não recebe pagamentos, não reserva nem baixa estoque.
+  Pagamentos apenas digitados são descartados da gravação após confirmação.
+- **Pedido · reservar peças:** exige cliente cadastrado e reserva os produtos por
+  local ao salvar. Pode gravar sinais/recebimentos parciais efetivos, sem concluir
+  a venda. A quantidade física só muda na conclusão ou entrega em condicional.
 
-Comandos têm chave única, versão e confirmação. Uma resposta perdida conserva a
-solicitação exata no aparelho para recuperação; nova versão exige conferência.
-O servidor serializa pedido/produtos e impede duas vendas para o mesmo pedido.
-Uma correção posterior da venda por Lucas mantém o histórico da separação e dos
-recebimentos; o histórico do pedido não é reescrito como se fosse a venda corrigida.
+**Pedidos → Separar produtos**, **Editar no PDV** e **Receber no PDV** usam o mesmo
+componente de produtos/carrinho, com câmera, avulsos, quantidades, moedas, preços,
+desconto e pagamentos. Itens de catálogo mantêm quantidade inteira; avulsos
+admitem até três casas decimais e não movimentam inventário. Pedidos e orçamentos
+aceitam até 200 linhas. O cadastro logístico antigo permanece separado.
+
+Depois de salvar, **PDF e detalhes salvos** oferece baixar/compartilhar o ticket
+ou confirmar sua impressão na fila de tickets existente. O orçamento vem marcado
+como tal, sem declaração de pagamento/reserva, com preços e total em dólares.
+O PDF é um ticket de 80 mm; o limite de comprimento de 991 mm continua valendo.
+Pedido e orçamento usam o mesmo renderizador da nota de venda: logo, fontes,
+margens, divisórias, itens e totais. Mudam a identificação e o bloco de pagamentos,
+que distingue orçamento sem recebimento, antecipações líquidas e saldo pendente.
+O QR continua abrindo o pedido; não se apresenta como código de uma venda concluída.
+Salvar não imprime automaticamente e não dispara uma venda.
+
+Um orçamento pode virar reserva pelo seletor ou venda pela confirmação de
+pagamento. Reserva existente não volta silenciosamente a orçamento. Pedidos
+pagos parcialmente não podem trocar de cliente nem ficar abaixo do recebido.
+Os pagamentos anteriores aparecem separados dos novos, preservam moeda/câmbio/
+data e são aproveitados uma única vez. Fiado não quita pedidos. Devoluções de
+pagamento continuam no histórico, com confirmação de Lucas.
+
+A cotação em dólares do pedido fica congelada. Itens, preços e desconto continuam
+editáveis no próprio PDV antes da conclusão. Os novos recebimentos usam o mesmo
+formulário, conversões e ajuste limitado de centavos do PDV; a diferença exata fica
+registrada no preço/desconto do item. Não existe tolerância geral para vender sem
+cobrir o total. Cartão opcional segue `valor / 0,94`; troco só pode vir de dinheiro
+na conclusão, e um recebimento parcial salvo não pode exceder o saldo.
+
+`POST /api/pedidos/atendimento` grava carrinho e recebimentos ou conclui a venda
+em uma única transação, com versão esperada, confirmação e chave idempotente.
+O aparelho conserva a solicitação exata quando a resposta se perde; **Conferir
+solicitação** recupera a operação sem repetir efeitos. Conflito de versão oferece
+recarregar o pedido, com confirmação de descarte das alterações locais.
+
+A venda comum também aceita `request_id` em `POST /api/pdv/sales`: chave única,
+fingerprint e lock transacional impedem duplicação em retries ou abas copiadas.
+**Conferir venda** repete apenas o payload congelado da confirmação anterior.
+Clientes antigos sem chave permanecem compatíveis. Nenhuma dessas recuperações
+é enviada automaticamente, e outra identidade/payload não pode reutilizar a chave.
+
+A migração aditiva `e3n4o5p6q7r8` conserva pedidos/vendas existentes e acrescenta
+orçamentos, avulsos, desconto por linha, quantidade decimal para avulsos e a chave
+da confirmação da venda. Testes PostgreSQL cobrem migração, reservas/pagamentos
+concorrentes e duas confirmações do mesmo pedido/atendimento. Testes de frontend
+cobrem troca de carrinho, refresh, logout, parâmetros financeiros congelados e
+resposta perdida. Não foram usados pagamentos ou impressões de produção em QA.
 Veja também [Pedidos, reservas e pagamentos](CLIENTES_PEDIDOS_RASTREIOS.md).
 
 ## Entrega em condicional

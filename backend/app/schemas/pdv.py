@@ -191,6 +191,7 @@ class PdvPaymentResponse(BaseModel):
 # ── PDV Sale ──────────────────────────────────────────────────────────────────
 
 class PdvSaleCreate(BaseModel):
+    request_id: Optional[uuid.UUID] = None
     usd_rate_gs: Optional[Decimal] = Field(default=None, gt=0, le=1000000)
     allow_negative_stock: bool = Field(default=False, strict=True)
     print_receipt: bool = False

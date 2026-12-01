@@ -5853,5 +5853,185 @@
     "pt": "Acesso de consulta: as taxas de câmbio não podem ser alteradas.",
     "es": "Acceso de consulta: los tipos de cambio no se pueden modificar.",
     "en": "Read-only access: exchange rates cannot be changed."
+  },
+  "A confirmação do pedido está pendente. Confira a mesma solicitação antes de editar.": {
+    "pt": "A confirmação do pedido está pendente. Confira a mesma solicitação antes de editar.",
+    "es": "La confirmación del pedido está pendiente. Revise la misma solicitud antes de editar.",
+    "en": "Order confirmation is pending. Check the same request before editing."
+  },
+  "As peças serão reservadas ao salvar. Você pode receber um sinal e concluir a venda depois.": {
+    "pt": "As peças serão reservadas ao salvar. Você pode receber um sinal e concluir a venda depois.",
+    "es": "Las prendas se reservarán al guardar. Puede recibir un anticipo y finalizar la venta después.",
+    "en": "Items will be reserved when saved. You can receive a deposit and complete the sale later."
+  },
+  "Atendimentos do PDV": {
+    "pt": "Atendimentos do PDV",
+    "es": "Atenciones del PDV",
+    "en": "POS sessions"
+  },
+  "Carregar o pedido salvo e descartar as alterações deste atendimento?": {
+    "pt": "Carregar o pedido salvo e descartar as alterações deste atendimento?",
+    "es": "¿Cargar el pedido guardado y descartar los cambios de esta atención?",
+    "en": "Load the saved order and discard changes in this session?"
+  },
+  "Conferir solicitação": {
+    "pt": "Conferir solicitação",
+    "es": "Revisar solicitud",
+    "en": "Check request"
+  },
+  "Editar no PDV": {
+    "pt": "Editar no PDV",
+    "es": "Editar en PDV",
+    "en": "Edit in POS"
+  },
+  "Fechar atendimento": {
+    "pt": "Fechar atendimento",
+    "es": "Cerrar atención",
+    "en": "Close session"
+  },
+  "Fechar este atendimento e descartar as alterações ainda não salvas? Pedidos já salvos serão preservados.": {
+    "pt": "Fechar este atendimento e descartar as alterações ainda não salvas? Pedidos já salvos serão preservados.",
+    "es": "¿Cerrar esta atención y descartar los cambios sin guardar? Se conservarán los pedidos guardados.",
+    "en": "Close this session and discard unsaved changes? Saved orders will be preserved."
+  },
+  "Feche um atendimento antes de abrir outro.": {
+    "pt": "Feche um atendimento antes de abrir outro.",
+    "es": "Cierre una atención antes de abrir otra.",
+    "en": "Close a session before opening another."
+  },
+  "Já recebido no pedido": {
+    "pt": "Já recebido no pedido",
+    "es": "Ya recibido en el pedido",
+    "en": "Already received for this order"
+  },
+  "Novo pedido": {
+    "pt": "Novo pedido",
+    "es": "Nuevo pedido",
+    "en": "New order"
+  },
+  "O aparelho não conseguiu guardar os rascunhos. Salve os pedidos antes de fechar o app.": {
+    "pt": "O aparelho não conseguiu guardar os rascunhos. Salve os pedidos antes de fechar o app.",
+    "es": "El dispositivo no pudo guardar los borradores. Guarde los pedidos antes de cerrar la app.",
+    "en": "The device could not store drafts. Save your orders before closing the app."
+  },
+  "Orçamento · sem reserva": {
+    "pt": "Orçamento · sem reserva",
+    "es": "Presupuesto · sin reserva",
+    "en": "Quote · no reservation"
+  },
+  "Orçamentos": {
+    "pt": "Orçamentos",
+    "es": "Presupuestos",
+    "en": "Quotes"
+  },
+  "Orçamento": {
+    "pt": "Orçamento",
+    "es": "Presupuesto",
+    "en": "Quote"
+  },
+  "ORÇAMENTO": {
+    "pt": "ORÇAMENTO",
+    "es": "PRESUPUESTO",
+    "en": "QUOTE"
+  },
+  "PDF e detalhes salvos": {
+    "pt": "PDF e detalhes salvos",
+    "es": "PDF y detalles guardados",
+    "en": "Saved PDF and details"
+  },
+  "Pedido salvo.": {
+    "pt": "Pedido salvo.",
+    "es": "Pedido guardado.",
+    "en": "Order saved."
+  },
+  "Pedido · reservar peças": {
+    "pt": "Pedido · reservar peças",
+    "es": "Pedido · reservar prendas",
+    "en": "Order · reserve items"
+  },
+  "Salvar como orçamento, sem reservar estoque nem registrar os pagamentos digitados?": {
+    "pt": "Salvar como orçamento, sem reservar estoque nem registrar os pagamentos digitados?",
+    "es": "¿Guardar como presupuesto, sin reservar inventario ni registrar los pagos ingresados?",
+    "en": "Save as a quote without reserving stock or recording the payments entered?"
+  },
+  "Salvar o pedido e reservar as peças? Confirme somente pagamentos que já foram recebidos.": {
+    "pt": "Salvar o pedido e reservar as peças? Confirme somente pagamentos que já foram recebidos.",
+    "es": "¿Guardar el pedido y reservar las prendas? Confirme solo pagos ya recibidos.",
+    "en": "Save the order and reserve items? Confirm only payments already received."
+  },
+  "Salve e baixe o orçamento sem pagamento e sem reservar estoque.": {
+    "pt": "Salve e baixe o orçamento sem pagamento e sem reservar estoque.",
+    "es": "Guarde y descargue el presupuesto sin pago ni reserva de inventario.",
+    "en": "Save and download a quote without payment or stock reservation."
+  },
+  "Tipo do atendimento": {
+    "pt": "Tipo do atendimento",
+    "es": "Tipo de atención",
+    "en": "Session type"
+  },
+  "Venda no PDV": {
+    "pt": "Venda no PDV",
+    "es": "Venta en PDV",
+    "en": "POS sale"
+  },
+  "Voltar ao PDV": {
+    "pt": "Voltar ao PDV",
+    "es": "Volver al PDV",
+    "en": "Back to POS"
+  },
+  "itens": {
+    "pt": "itens",
+    "es": "artículos",
+    "en": "items"
+  },
+  "Salvar pedido e registrar recebimento": {
+    "pt": "Salvar pedido e registrar recebimento",
+    "es": "Guardar pedido y registrar cobro",
+    "en": "Save order and record payment"
+  },
+  "Salvar pedido separado": {
+    "pt": "Salvar pedido separado",
+    "es": "Guardar pedido reservado",
+    "en": "Save reserved order"
+  },
+  "Salvar orçamento / pedido": {
+    "pt": "Salvar orçamento / pedido",
+    "es": "Guardar presupuesto / pedido",
+    "en": "Save quote / order"
+  },
+  "Cancelar orçamento": {
+    "pt": "Cancelar orçamento",
+    "es": "Cancelar presupuesto",
+    "en": "Cancel quote"
+  },
+  "O orçamento será cancelado, preservando seu histórico. Não há reserva de estoque.": {
+    "pt": "O orçamento será cancelado, preservando seu histórico. Não há reserva de estoque.",
+    "es": "Se cancelará el presupuesto conservando su historial. No hay reserva de inventario.",
+    "en": "The quote will be cancelled, preserving its history. No stock is reserved."
+  },
+  "Quero cancelar este orçamento.": {
+    "pt": "Quero cancelar este orçamento.",
+    "es": "Quiero cancelar este presupuesto.",
+    "en": "I want to cancel this quote."
+  },
+  "Imprimir orçamento": {
+    "pt": "Imprimir orçamento",
+    "es": "Imprimir presupuesto",
+    "en": "Print quote"
+  },
+  "Criado por": {
+    "pt": "Criado por",
+    "es": "Creado por",
+    "en": "Created by"
+  },
+  "A venda ainda não foi confirmada neste aparelho. Recupere a mesma solicitação sem duplicar.": {
+    "pt": "A venda ainda não foi confirmada neste aparelho. Recupere a mesma solicitação sem duplicar.",
+    "es": "La venta aún no fue confirmada en este dispositivo. Recupere la misma solicitud sin duplicar.",
+    "en": "The sale has not been confirmed on this device yet. Recover the same request without duplicating it."
+  },
+  "Conferir venda": {
+    "pt": "Conferir venda",
+    "es": "Verificar venta",
+    "en": "Check sale"
   }
 }
