@@ -32,7 +32,7 @@ const moduleFiles = [
 ]
 const sources = import.meta.glob(['../views/*.vue', '../components/**/*.vue', '../stores/*.ts', '../utils/datetime.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const mounted: { app: App; element: HTMLElement }[] = []
-afterEach(() => { for (const {app,element} of mounted.splice(0)) { app.unmount();element.remove() } setLocale('pt') })
+afterEach(() => { for (const {app,element} of mounted.splice(0)) { app.unmount();element.remove() } setLocale('pt'); vi.useRealTimers() })
 
 function flatten(record: object, prefix = ''): Record<string,string> {
   return Object.fromEntries(Object.entries(record).flatMap(([key,value]) => typeof value === 'string' ? [[prefix+key,value]] : Object.entries(flatten(value,prefix+key+'.'))))
@@ -84,7 +84,12 @@ describe('operational interface translations', () => {
     expect(uiNumber(null)).toBe('—'); expect(uiNumber(Number.NaN)).toBe('—')
   })
 
-  it('updates the existing calendar card and weekday headings without a reload', async () => {
+  it.each([
+    ['2026-12-01T01:00:00Z', 'November 2026'],
+    ['2027-01-01T01:00:00Z', 'December 2026'],
+  ])('updates the calendar in Brasília across a UTC month boundary (%s)', async (instant, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(instant))
     setLocale('pt')
     const element = document.createElement('div'); document.body.append(element)
     const app = createApp({render:()=>h(FolgasCard)})
@@ -94,7 +99,6 @@ describe('operational interface translations', () => {
     setLocale('en'); await nextTick()
     expect(element.textContent).toContain(catalog['Controle de Folgas'].en)
     expect(element.querySelector('.mini-weekday')?.textContent?.trim()).toBe('S')
-    const expected = new Date().toLocaleDateString('en-US',{month:'long',year:'numeric'})
     expect(element.textContent).toContain(expected)
     setLocale('es'); await nextTick()
     expect(element.textContent).toContain(catalog['Controle de Folgas'].es)
