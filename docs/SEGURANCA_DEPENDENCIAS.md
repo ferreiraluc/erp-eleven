@@ -156,3 +156,19 @@ sem alterar a versão do provedor, permissões ou fluxo de mensagens. A versão
 corrigida da linha 8 começa em `8.23.0`. Validação local: 66 testes, verificação
 de sintaxe e `npm audit --omit=dev --audit-level=high` sem vulnerabilidades
 reportadas no momento da consulta.
+
+Na mesma validação, o frontend apontou `cross-spawn 7.0.6` e `tar 7.5.22`.
+O lock atualiza `cross-spawn` para `7.1.2`, corrigindo
+[injeção de comandos em batch no Windows](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+Para [o travamento da extração síncrona de tar](https://github.com/advisories/GHSA-25mm-r35j-6hgm),
+o override do Capacitor CLI fixa `tar 8.0.4`. Não se aplicou esse major ao antigo
+instalador Oxide: ele usa streams Node removidos no tar 8. Tailwind/PostCSS/Oxide
+passam do patch `4.1.11` para `4.1.17`, cujo pacote já não tem esse instalador nem
+dependência de tar. As chamadas do Capacitor usam `extract({ file, cwd })` assíncrono;
+um teste extrai os cinco templates reais do CLI para validar essa compatibilidade.
+Build web, sync/check mobile e auditoria completa são repetidos com o lock novo.
+
+O advisory antigo de picomatch foi [retirado pelo mantenedor](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
+e não consta mais na auditoria atual. Não houve renovação da exceção expirada:
+o relatório completo, incluindo dependências de desenvolvimento, retorna zero
+advisories após essas correções. Isso não garante ausência de falhas futuras.
