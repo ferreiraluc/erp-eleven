@@ -32,6 +32,8 @@ const messages = {
   login: ['Login', 'Inicio de sesión', 'Login'],
   logout: ['Logout', 'Cierre de sesión', 'Logout'],
   login_failed: ['Tentativa de login recusada', 'Intento de acceso rechazado', 'Login attempt denied'],
+  order_quote: ['Orçamento criado', 'Presupuesto creado', 'Quote created'],
+  order_compose: ['Pedido salvo no PDV', 'Pedido guardado en PDV', 'Order saved in POS'],
   order_reserve: ['Pedido reservado', 'Pedido reservado', 'Order reserved'],
   order_edit: ['Pedido alterado', 'Pedido modificado', 'Order updated'],
   order_payment: ['Pagamento do pedido', 'Pago del pedido', 'Order payment'],
@@ -187,7 +189,7 @@ export function movementKind(event:AuditEvent):'entry'|'exit'|'stockTransfer'|nu
   if(before===null||after===null||before===after) return null
   return after>before?'entry':'exit'
 }
-const customActions=new Set(['login','logout','login_failed','order_reserve','order_edit','order_payment','order_conditional_dispatch','order_conditional_return','order_refund','order_cancel','order_checkout','orders_archived'])
+const customActions=new Set(['login','logout','login_failed','order_quote','order_compose','order_reserve','order_edit','order_payment','order_conditional_dispatch','order_conditional_return','order_refund','order_cancel','order_checkout','orders_archived'])
 export function eventSummary(event:AuditEvent,locale:string,actionName:(value:string)=>string) {
   if(customActions.has(event.action)) return auditText(event.action as AuditTextKey,locale)
   if(event.entity==='inventory_grade_links'&&event.action==='grade_link') return auditText('gradeLinked',locale,{count:Array.isArray(event.changes.item_ids)?event.changes.item_ids.length:0,name:typeof event.changes.target_group_key==='string'?event.changes.target_group_key:''})

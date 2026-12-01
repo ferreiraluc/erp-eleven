@@ -36,6 +36,7 @@
           <label class="filter-label">{{ $tr('Separação') }}</label>
           <ErpSelect :label="$tr('Separação')" v-model="commerceFilter" class="filter-select">
             <option value="">{{ $tr('Todos os pedidos') }}</option>
+            <option value="quote">{{ $tr('Orçamentos') }}</option>
             <option value="reserved">{{ $tr('Separados') }}</option>
             <option value="conditional">{{ $tr('Condicionais pendentes') }}</option>
             <option value="returned">{{ $tr('Condicionais devolvidas') }}</option>
@@ -253,7 +254,6 @@
       @edit="openLogisticsEdit"
       @updated="selectedPedido = $event; handlePedidoSaved()"
     />
-    <OrderReservationEditor v-if="showReservationEditor" :order-id="reservationEditingId || undefined" @close="closeReservationEditor" @saved="onReservationSaved" />
     <OrderReservationDetails v-if="reservationDetailsId" :key="reservationDetailsId" :order-id="reservationDetailsId" @close="reservationDetailsId = null" @edit="openReservationEditor" @updated="onReservationUpdated" @logistics="openReservationLogistics" />
   </div>
 </template>
@@ -271,8 +271,7 @@ import PedidoModal from '@/components/PedidoModal.vue'
 import PedidoDetailsModal from '@/components/PedidoDetailsModal.vue'
 import { pedidosAPI, tagsAPI, type Pedido, type Tag } from '@/services/api'
 import ReservationCard from '@/components/orders/ReservationCard.vue'
-import { reservationStatusLabel, type ReservationDetail } from '@/services/orderReservations'
-const OrderReservationEditor = defineAsyncComponent(() => import('@/components/orders/OrderReservationEditor.vue'))
+import { reservationStatusLabel } from '@/services/orderReservations'
 const OrderReservationDetails = defineAsyncComponent(() => import('@/components/orders/OrderReservationDetails.vue'))
 
 import { useAuthStore } from '@/stores/auth'
@@ -307,8 +306,6 @@ const showCreateModal = ref(false)
 const showDetailsModal = ref(false)
 const editingPedido = ref<Pedido | null>(null)
 const selectedPedido = ref<Pedido | null>(null)
-const showReservationEditor = ref(false)
-const reservationEditingId = ref<string | null>(null)
 const reservationDetailsId = ref<string | null>(null)
 
 const totalPages = computed(() => Math.max(1, Math.ceil(totalItems.value / itemsPerPage)))
@@ -404,7 +401,7 @@ const openCreateModal = () => {
 }
 
 const openEditModal = (pedido: Pedido) => {
-  if (pedido.commerce_status) { if (pedido.commerce_status === 'reserved' && !pedido.archived_at) openReservationEditor(pedido.id); else reservationDetailsId.value = pedido.id; return }
+  if (pedido.commerce_status) { if (['quote', 'reserved'].includes(pedido.commerce_status) && !pedido.archived_at) openReservationEditor(pedido.id); else reservationDetailsId.value = pedido.id; return }
   showDetailsModal.value = false
   selectedPedido.value = null
   editingPedido.value = pedido
@@ -441,11 +438,7 @@ const handlePedidoSaved = async () => {
 
 function openReservationEditor(id?: string) {
   showDetailsModal.value = false; selectedPedido.value = null; reservationDetailsId.value = null
-  reservationEditingId.value = id || null; showReservationEditor.value = true
-}
-function closeReservationEditor() { showReservationEditor.value = false; reservationEditingId.value = null }
-async function onReservationSaved(value: ReservationDetail) {
-  closeReservationEditor(); reservationDetailsId.value = value.id; await loadPedidos()
+  void router.push({ path: '/pdv', query: id ? { pedido_id: id } : { novo_pedido: crypto.randomUUID() } })
 }
 async function onReservationUpdated() { await loadPedidos() }
 async function openReservationLogistics(id: string) {

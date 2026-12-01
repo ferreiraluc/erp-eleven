@@ -56,7 +56,7 @@ class PedidoResponse(PedidoBase):
     usd_rate_gs: Optional[Decimal] = None
     reserved_at: Optional[datetime] = None
     delivered_at: Optional[datetime] = None
-    remaining_quantity: Optional[int] = None
+    remaining_quantity: Optional[float] = None
     vendedor_nome: Optional[str] = None
 
     class Config:

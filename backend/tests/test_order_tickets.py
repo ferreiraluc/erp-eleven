@@ -35,10 +35,10 @@ def test_pdf_has_one_continuous_page_and_separation_identification_only(tickets)
     response = client.get(url)
     assert response.status_code == 200, response.text
     pdf = PdfReader(io.BytesIO(response.content))
-    text = pdf.pages[0].extract_text()
+    text = ' '.join(pdf.pages[0].extract_text().split())
     assert len(pdf.pages) == 1
     assert round(float(pdf.pages[0].mediabox.width) * 25.4 / 72) == 80
-    for expected in ('ELEVEN', 'PEDIDO SEPARADO', 'Gustavo QA', 'Lucas QA', 'Separado:', 'Piezas: 2', 'Saldo pendiente: US$ 20,00'):
+    for expected in ('ELEVEN', 'PEDIDO SEPARADO', 'Gustavo QA', 'Lucas QA', 'Separado:', 'Piezas: 2', 'Saldo pendiente US$ 20,00'):
         assert expected in text
     with factory() as db:
         assert db.query(PdvSale).count() == db.query(PrintJob).count() == 0
@@ -120,10 +120,10 @@ def test_conditional_ticket_tracks_handoff_returns_and_keeps_queued_snapshot(tic
     pdf_response = client.get(ticket)
     assert 'condicional' in pdf_response.headers['content-disposition']
     pdf = PdfReader(io.BytesIO(pdf_response.content))
-    text = pdf.pages[0].extract_text()
+    text = ' '.join(pdf.pages[0].extract_text().split())
     assert len(pdf.pages) == 1
     for expected in ('ENTREGA EN CONDICIONAL', 'PENDIENTE DE RESOLUCIÓN', 'Entregado:',
-                     'Devueltas: 1', 'Por resolver: 2', 'Saldo pendiente: US$ 20,00', 'Comprobante de control'):
+                     'Devueltas: 1', 'Por resolver: 2', 'Saldo pendiente US$ 20,00', 'Comprobante de control'):
         assert expected in text
     with factory() as db:
         saved = db.get(PrintJob, uuid.UUID(queued.json()['job']['id']))
@@ -131,3 +131,53 @@ def test_conditional_ticket_tracks_handoff_returns_and_keeps_queued_snapshot(tic
         assert saved.snapshot['commerce_status'] == 'conditional'
         assert db.query(PdvSale).count() == 0
     assert balances(factory, iid) == (8, 4, 4, 0, 0)
+
+
+def test_quote_uses_sale_typography_without_claiming_payment_or_reservation(tickets):
+    from app.services import pdv_receipt_layout
+    factory, client, cid, iid, *_ = tickets
+    order = reserve(client, cid, iid, mode='quote')
+    response = client.get(f"/api/pedidos/{order['id']}/reserva/ticket")
+    assert 'orcamento' in response.headers['content-disposition']
+    page = PdfReader(io.BytesIO(response.content)).pages[0]
+    text = ' '.join(page.extract_text().split())
+    for expected in ('Shopping Paris - PY', 'contato@elevenparispy.com', 'PRESUPUESTO / ORÇAMENTO',
+                     'Subtotal US$ 10,00', 'TOTAL US$ 10,00', 'Sin pagos registrados', 'sem reserva de estoque'):
+        assert expected in text
+    assert 'Saldo pendiente' not in text and 'Recibido' not in text and 'Gracias por su compra' not in text
+    sold = dict(sale_id=order['id'], date=order['created_at'], width=80, height=0,
+        usd_rate_gs='6000', subtotal='60000', discount='0', total='60000', payments=[],
+        items=[dict(name=order['items'][0]['item_name'], quantity='1', unit='60000', total='60000', discount='0')])
+    sale_page = PdfReader(io.BytesIO(pdv_receipt_layout.render(sold))).pages[0]
+    def fonts(pdf):
+        result = {}
+        def visitor(text, cm, tm, font, size):
+            if text.strip(): result[text.strip()] = (font['/BaseFont'], size)
+        pdf.extract_text(visitor_text=visitor)
+        return result
+    sale_fonts, order_fonts = fonts(sale_page), fonts(page)
+    for label in ('ELEVEN', 'Shopping Paris - PY', 'TOTAL', order['items'][0]['item_name']):
+        assert sale_fonts[label] == order_fonts[label]
+    assert balances(factory, iid) == (10, 6, 4, 0, 0)
+    with factory() as db:
+        assert db.query(PdvSale).count() == db.query(PrintJob).count() == 0
+
+
+def test_order_receipt_shows_net_deposits_after_refunds_and_ignores_reversals(tickets):
+    _, client, cid, iid, *_ = tickets
+    data = reserve(client, cid, iid)
+    data.update(paid_gs='12000', balance_gs='48000', payments=[
+        dict(method='cash_brl', currency='BRL', amount_original='30', amount_gs='30000',
+             remaining_original='12', remaining_gs='12000', card_fee_gs='0', refunds=[{'card_fee_gs': '0'}]),
+        dict(method='cash_usd', currency='USD', amount_original='100', amount_gs='600000', reversed_at='2026-12-01'),
+    ])
+    rendered = order_tickets.presentation(data)
+    assert rendered['payments'] == [dict(label='Efectivo R$', amount='BRL 12,00', equivalent='US$ 2,00')]
+    assert rendered['payment_summary'] == [('Recibido', 'US$ 2,00'), ('Saldo pendiente', 'US$ 8,00')]
+    assert rendered['change'] is None
+
+    data.update(paid_gs='30000', balance_gs='30000', payments=[dict(
+        method='card_credit_py', currency='GS', amount='31914.89', total='30000', card_fee='1914.89')])
+    rendered = order_tickets.presentation(data)
+    assert rendered['total'] == 'US$ 10,32'
+    assert rendered['payment_summary'] == [('Recibido', 'US$ 5,32'), ('Saldo pendiente', 'US$ 5,00')]

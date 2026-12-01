@@ -42,6 +42,8 @@ class PdvCliente(Base):
 
 class PdvSale(Base):
     __tablename__ = "pdv_sales"
+    checkout_request_id = Column(UUID(as_uuid=True), nullable=True, unique=True)
+    checkout_fingerprint = Column(String(64), nullable=True)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     vendedor_id = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"), nullable=True)

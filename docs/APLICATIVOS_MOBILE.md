@@ -468,3 +468,16 @@ Tamanho: 45.956.602 bytes. SHA-256:
 Android unit tests/lint/build e compilação iOS de simulador passaram. O teste
 físico de instalação/uso na rede da loja continua dependente dos aparelhos.
 A implantação web não atualiza automaticamente o APK incorporado.
+
+### Android 1.0.7 — atendimentos, pedidos e orçamentos
+
+O binário 1.0.7 (`versionCode=8`) inclui o editor compartilhado de pedidos/PDV,
+até 12 atendimentos independentes e recuperação de rascunhos na mesma sessão.
+Salvar orçamento não recebe pagamentos nem reserva estoque. O PDF pode ser
+compartilhado pelo fluxo nativo existente. A confirmação comum da venda passa
+a ter chave própria para recuperar uma resposta perdida sem duplicar a operação.
+
+A nova interface depende da atualização do APK, pois o frontend é incorporado
+ao aplicativo. Instalar por cima preserva package ID e certificado; não exige
+recriar a conta nem mudar as credenciais do Firebase. A validade da sessão,
+consulta offline e necessidade de internet para gravar operações continuam.

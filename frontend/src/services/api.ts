@@ -406,7 +406,7 @@ export interface Pedido {
   tags: Tag[]
   cliente?: { id: string; nome: string; telefone?: string; email?: string; cpf?: string; endereco?: string }
   anexos_count?: number
-  commerce_status?: 'reserved' | 'conditional' | 'returned' | 'completed' | 'cancelled' | null
+  commerce_status?: 'quote' | 'reserved' | 'conditional' | 'returned' | 'completed' | 'cancelled' | null
   archived_at?: string | null
   delivered_at?: string | null
   remaining_quantity?: number | null
@@ -704,6 +704,7 @@ export interface InventoryGradeDirectoryEntry {
 // ─── Inventory API ────────────────────────────────────────────────────────────
 
 export const inventoryAPI = {
+  getAvailability: (ids: string[], signal?: AbortSignal): Promise<Array<Pick<InventoryItem, 'id' | 'current_stock' | 'stock_loja' | 'stock_deposito' | 'reserved_loja' | 'reserved_deposito' | 'is_active'>>> => api.get('/api/inventory/items/availability', { params: { ids }, paramsSerializer: { indexes: null }, signal }).then(result => result.data),
   getItems: (params: Record<string, any> = {}, signal?: AbortSignal): Promise<InventoryItemList> => {
     const qs = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== '') qs.append(k, String(v)) })
@@ -966,6 +967,7 @@ export interface PdvPaymentCreate {
 }
 
 export interface PdvSaleCreate {
+  request_id?: string
   allow_negative_stock?: boolean
   usd_rate_gs?: number
   print_receipt?: boolean

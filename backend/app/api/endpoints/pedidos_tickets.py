@@ -24,8 +24,9 @@ def ticket_pdf(order_id: uuid.UUID, db: Session = Depends(get_db), user=Depends(
         pdf = order_tickets.render(order_tickets.snapshot(db, order))
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
+    kind = 'orcamento' if order.commerce_status == 'quote' else 'condicional' if order.delivered_at else 'pedido'
     return Response(pdf, media_type='application/pdf', headers={'Cache-Control': 'no-store',
-        'Content-Disposition': f'attachment; filename="Eleven-{"condicional" if order.delivered_at else "separado"}-{order.id.hex[:10]}.pdf"'})
+        'Content-Disposition': f'attachment; filename="Eleven-{kind}-{order.id.hex[:10]}.pdf"'})
 
 
 @router.post('/{order_id}/reserva/ticket')

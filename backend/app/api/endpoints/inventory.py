@@ -608,6 +608,17 @@ def get_suggestions(
     ][:25]
 
 
+@router.get('/items/availability')
+def get_items_availability(ids: List[uuid.UUID] = Query(..., min_length=1, max_length=200),
+                           db: Session = Depends(get_db),
+                           current_user: Usuario = Depends(get_current_active_user)):
+    """One bounded read for a restored basket, without photos or financial data."""
+    rows = db.query(Item.id, Item.current_stock, Item.stock_loja, Item.stock_deposito,
+                    Item.reserved_loja, Item.reserved_deposito, Item.is_active).filter(
+        Item.id.in_(set(ids)), Item.deleted_at.is_(None)).all()
+    return [dict(row._mapping) for row in rows]
+
+
 @router.get('/items/thumbnails')
 def get_product_thumbnails(ids: List[uuid.UUID] = Query(..., min_length=1, max_length=12),
                            db: Session = Depends(get_db),

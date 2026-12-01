@@ -7,9 +7,23 @@ no módulo de vendas operacionais ou no PDV. Os novos **pedidos com reserva** s�
 geram uma venda PDV quando o operador confirma sua conclusão; pedidos antigos
 continuam como cadastros logísticos, sem reservas presumidas.
 
+## Orçamento e editor compartilhado (dezembro de 2026)
+
+Pedidos e PDV compartilham o carrinho e os métodos de pagamento. **Orçamento**
+(`commerce_status=quote`) salva valores sem reservar estoque e sem pagamentos;
+**Pedido separado** reserva somente linhas de catálogo. Avulsos não ganham vínculo
+automático por nome/código e podem ter quantidade fracionada. A API de composição
+`POST /api/pedidos/atendimento` confirma itens e novos recebimentos atomicamente;
+converter em venda reaproveita os pagamentos anteriores sem duplicar a baixa.
+
+O ticket baixável inclui preços e distingue orçamento de pedido reservado.
+Os atendimentos temporários são locais, por sessão; pedidos salvos ficam no
+servidor com o escopo do vendedor. Para comportamento e limites, veja
+[Atendimentos, orçamentos e pedidos no PDV](VENDAS_PDV.md).
+
 ## Pedidos separados e conclusão no PDV
 
-**Novo pedido** oferece seleção de cliente e produtos de catálogo, com foto,
+**Novo pedido** abre o mesmo PDV de vendas, com seleção de cliente, produtos de catálogo e avulsos, com foto,
 tamanho, cor, quantidade e origem **Loja/Depósito**, no estilo do PDV. Cada linha
 guarda o ID real do produto; texto, código de barras repetido ou nome semelhante
 não vinculam peças automaticamente. A busca inclui o nome e o código interno dos
@@ -93,7 +107,7 @@ O saldo é relido sob lock; dois funcionários não podem reservar/vender a mesm
   conferida, exclusiva do proprietário, sem contato com provedores.
 - `POST /api/pedidos/{id}/cancelar`: liberar reserva sem apagar o histórico.
 - `POST /api/pedidos/{id}/checkout`: aplicar adiantamentos e concluir no PDV.
-- `GET /api/pedidos/pagina`: `commerce_status=reserved|completed|cancelled|legacy`,
+- `GET /api/pedidos/pagina`: `commerce_status=quote|reserved|conditional|returned|completed|cancelled|legacy`,
   busca e paginação no servidor. Resumos financeiros são campos da própria
   listagem, sem carregar todas as linhas/pagamentos de cada card.
 

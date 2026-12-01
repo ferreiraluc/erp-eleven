@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { PdvCartError, stockAt, validateLocation, validateQuantity, type CatalogStockSnapshot } from '@/services/pdvCart'
 import { moneyCents, lineMoneyCents, sumMoney, totalPaymentRoundingDelta } from '@/services/pdvPayments'
 import { pdvAPI, type PdvSaleCreate, type PdvSaleResponse, type PdvClienteResponse } from '@/services/api'
+import { orderReservations, type ReservationDetail, type OrderComposition } from '@/services/orderReservations'
 
 export interface CartItem {
   id: string                    // temp id para o carrinho
@@ -50,7 +51,7 @@ export interface CartRoundingSnapshot {
   financialSignature: string
 }
 
-export const usePdvStore = defineStore('pdv', () => {
+export const createPdvStore = (id: string) => defineStore(id, () => {
   const auth = useAuthStore()
   let sessionGeneration = 0
   let clientsRequest = 0
@@ -64,6 +65,12 @@ export const usePdvStore = defineStore('pdv', () => {
   const clienteId = ref<string | null>(null)
   const clienteNome = ref<string | null>(null)
   const notas = ref('')
+  const mode = ref<'sale' | 'quote' | 'reserved'>('sale')
+  const order = ref<ReservationDetail | null>(null)
+  const pendingOrder = ref<OrderComposition | null>(null)
+  const pendingSale = ref<PdvSaleCreate | null>(null)
+  const checkoutRequestId = ref(crypto.randomUUID())
+  const uiDraft = ref<Record<string, unknown>>({})
 
   // UI state
   const loading = ref(false)
@@ -82,7 +89,7 @@ export const usePdvStore = defineStore('pdv', () => {
   const cartCount = computed(() => cart.value.reduce((s, i) => s + i.quantity, 0))
 
   function ensureEditable() {
-    if (loading.value) throw new PdvCartError('busy')
+    if (loading.value || pendingOrder.value) throw new PdvCartError('busy')
   }
 
   function rememberStock(items: CatalogStockSnapshot[]) {
@@ -91,17 +98,21 @@ export const usePdvStore = defineStore('pdv', () => {
       reserved_loja: item.reserved_loja, reserved_deposito: item.reserved_deposito }
   }
 
+  function forgetStock() { stockSnapshots.value = {} }
+
   function reservedStock(itemId: string, location: string, excludeId?: string) {
     return cart.value.filter(line => !line.is_avulso && line.item_id === itemId && line.location === location && line.id !== excludeId)
       .reduce((sum, line) => sum + line.quantity, 0)
   }
 
   function availableStock(itemId: string, location: string, excludeId?: string): number | null {
-    try { return stockAt(stockSnapshots.value[itemId], location) - reservedStock(itemId, location, excludeId) }
+    try { return stockAt(stockSnapshots.value[itemId], location) + ownReservation(itemId, location) - reservedStock(itemId, location, excludeId) }
     catch { return null }
   }
 
   function canSellWithoutStock(itemId: string, location: string): boolean {
+    if (mode.value === 'quote') return true
+    if (mode.value === 'reserved') return false
     try {
       stockAt(stockSnapshots.value[itemId], location)
       return (stockSnapshots.value[itemId][location === 'loja' ? 'reserved_loja' : 'reserved_deposito'] ?? 0) === 0
@@ -118,7 +129,8 @@ export const usePdvStore = defineStore('pdv', () => {
     validateLocation(item.location)
     if (item.is_avulso) return
     if (!item.item_id) throw new PdvCartError('missingProduct')
-    const available = stockAt(stockSnapshots.value[item.item_id], item.location)
+    if (mode.value === 'quote') return
+    const available = stockAt(stockSnapshots.value[item.item_id], item.location) + ownReservation(item.item_id, item.location)
     const requested = reservedStock(item.item_id, item.location, excludeId) + item.quantity
     const needsException = requested > available || hasNegativeBalance(item.item_id)
     if (!Number.isFinite(requested) || (needsException &&
@@ -274,6 +286,95 @@ export const usePdvStore = defineStore('pdv', () => {
     clienteId.value = null
     clienteNome.value = null
     notas.value = ''
+    order.value = null
+    pendingOrder.value = null
+    pendingSale.value = null
+    checkoutRequestId.value = crypto.randomUUID()
+    mode.value = 'sale'
+    uiDraft.value = {}
+  }
+
+  function ownReservation(itemId: string, location: string) {
+    return order.value?.commerce_status === 'reserved' ? order.value.items.filter(line => line.item_id === itemId && line.location === location).reduce((sum, line) => sum + line.quantity, 0) : 0
+  }
+
+  function loadOrder(value: ReservationDetail) {
+    ensureEditable()
+    resetCart()
+    order.value = value
+    mode.value = value.commerce_status === 'quote' ? 'quote' : 'reserved'
+    clienteId.value = value.pdv_cliente_id
+    clienteNome.value = value.cliente_nome
+    notas.value = value.notas || ''
+    discountGs.value = value.desconto_gs
+    cart.value = value.items.map(line => ({
+      id: line.id, item_id: line.item_id, item_name: line.item_name, item_sku: line.item_sku,
+      item_size: line.item_size, item_color: line.item_color, item_category: line.item_category || null,
+      quantity: line.quantity, unit_price_gs: line.unit_price_gs, discount_gs: line.discount_gs || 0,
+      original_price_gs: line.unit_price_gs, original_price: line.unit_price_gs, sale_currency: 'PYG',
+      image_data: null, has_image: line.has_image, updated_at: line.updated_at || undefined,
+      is_avulso: !!line.is_avulso, location: line.location,
+    }))
+    for (const line of value.items) {
+      if (!line.item_id || line.available_loja == null || line.available_deposito == null) continue
+      rememberStock([{ id: line.item_id, stock_loja: line.available_loja, stock_deposito: line.available_deposito,
+        current_stock: line.available_loja + line.available_deposito, is_active: true, reserved_loja: 0, reserved_deposito: 0 }])
+    }
+  }
+
+  // Drafts are scoped to the signed-in operator and this browser tab by the
+  // workspace store. Never restore a stock snapshot as current availability.
+  function draft() {
+    return { cart: cart.value.map(line => ({ ...line, image_data: null })), payments: payments.value,
+      discountGs: discountGs.value, discountCurrency: discountCurrency.value, allowNegativeStock: allowNegativeStock.value,
+      clienteId: clienteId.value, clienteNome: clienteNome.value, notas: notas.value, mode: mode.value,
+      order: order.value, pendingOrder: pendingOrder.value, pendingSale: pendingSale.value,
+      checkoutRequestId: checkoutRequestId.value, uiDraft: uiDraft.value,
+      checkoutUncertain: checkoutUncertain.value || loading.value && !pendingOrder.value }
+  }
+
+  function restore(value: ReturnType<typeof draft>) {
+    if (!Array.isArray(value?.cart) || !Array.isArray(value?.payments) || value.cart.length > 200) return
+    resetCart()
+    cart.value = value.cart
+    payments.value = value.payments
+    discountGs.value = value.discountGs || 0
+    discountCurrency.value = value.discountCurrency || 'PYG'
+    allowNegativeStock.value = !!value.allowNegativeStock
+    clienteId.value = value.clienteId || null
+    clienteNome.value = value.clienteNome || null
+    notas.value = value.notas || ''
+    mode.value = value.mode || 'sale'
+    order.value = value.order || null
+    pendingOrder.value = value.pendingOrder || null
+    pendingSale.value = value.pendingSale || null
+    checkoutRequestId.value = value.checkoutRequestId || crypto.randomUUID()
+    uiDraft.value = value.uiDraft || {}
+    checkoutUncertain.value = !!value.checkoutUncertain
+  }
+
+  async function saveOrder(payload?: OrderComposition) {
+    if (loading.value || checkoutUncertain.value) throw new PdvCartError('busy')
+    if (!pendingOrder.value) {
+      if (!payload) throw new PdvCartError('emptyCart')
+      pendingOrder.value = payload
+    }
+    const generation = sessionGeneration
+    loading.value = true
+    try {
+      const result = await orderReservations.compose(pendingOrder.value)
+      if (generation === sessionGeneration) {
+        loading.value = false
+        pendingOrder.value = null
+        if (result.sale) { resetCart(); lastSale.value = result.sale }
+        else loadOrder(result.order)
+      }
+      return result
+    } catch (error) {
+      const status = (error as { response?: { status?: number } })?.response?.status
+      if (generation === sessionGeneration && status && status < 500) pendingOrder.value = null
+      throw error
+    } finally { if (generation === sessionGeneration) loading.value = false }
   }
 
   function resetSessionState() {
@@ -318,11 +419,12 @@ export const usePdvStore = defineStore('pdv', () => {
     ensureEditable()
     if (checkoutUncertain.value) throw new PdvCartError('uncertain')
     if (!cart.value.length) throw new PdvCartError('emptyCart')
-    for (const item of cart.value) validateLine(item, item.id)
+    if (!pendingSale.value) for (const item of cart.value) validateLine(item, item.id)
     const generation = sessionGeneration
     loading.value = true
     try {
-      const body: PdvSaleCreate = {
+      const body: PdvSaleCreate = pendingSale.value || {
+        request_id: checkoutRequestId.value,
         print_receipt: true,
         allow_negative_stock: allowNegativeStock.value,
         usd_rate_gs: usdRateGs,
@@ -356,6 +458,7 @@ export const usePdvStore = defineStore('pdv', () => {
         })),
         notas: notas.value || undefined,
       }
+      pendingSale.value = body
       const sale = await pdvAPI.createSale(body)
       if (generation === sessionGeneration) {
         lastSale.value = sale
@@ -368,10 +471,17 @@ export const usePdvStore = defineStore('pdv', () => {
       const status = (error as { response?: { status?: number } })?.response?.status
       const blockedBeforeSend = (error as { code?: string })?.code === 'ERR_OFFLINE_READ_ONLY'
       if (generation === sessionGeneration && !blockedBeforeSend && (!status || status >= 500)) checkoutUncertain.value = true
+      else if (generation === sessionGeneration) pendingSale.value = null
       throw error
     } finally {
       if (generation === sessionGeneration) loading.value = false
     }
+  }
+
+  async function retrySale() {
+    if (!checkoutUncertain.value || !pendingSale.value || loading.value) throw new PdvCartError('uncertain')
+    checkoutUncertain.value = false
+    return completeSale()
   }
 
   async function loadClients(search?: string) {
@@ -381,10 +491,14 @@ export const usePdvStore = defineStore('pdv', () => {
   }
 
   return {
+    mode, order, pendingOrder, pendingSale, checkoutRequestId, uiDraft, loadOrder, draft, restore, saveOrder, retrySale,
     cart, payments, discountGs, discountCurrency, allowNegativeStock, clienteId, clienteNome, notas,
     loading, checkoutUncertain, lastSale, clients,
     subtotal, total, totalPaid, troco, remaining, cartCount,
-    rememberStock, availableStock, canSellWithoutStock, hasNegativeBalance, addItem, removeItem, updateItemQty, updateItemPrice, updateItemDiscount, updateItemOriginalPrice,
+    forgetStock, rememberStock, availableStock, canSellWithoutStock, hasNegativeBalance, addItem, removeItem, updateItemQty, updateItemPrice, updateItemDiscount, updateItemOriginalPrice,
     roundCartTotalToPayment, undoCartTotalRounding, addPayment, removePayment, clearCart, completeSale, loadClients,
   }
 })
+
+export const usePdvStore = createPdvStore('pdv')
+export type PdvStore = ReturnType<typeof usePdvStore>

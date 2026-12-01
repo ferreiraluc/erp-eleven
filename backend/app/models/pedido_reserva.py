@@ -1,6 +1,6 @@
 """Reservation lines, immutable deposits and idempotent operation receipts."""
 import uuid
-from sqlalchemy import Column, String, Integer, Numeric, DateTime, Text, ForeignKey, JSON, Index, CheckConstraint
+from sqlalchemy import Column, String, Integer, Numeric, DateTime, Text, ForeignKey, JSON, Index, CheckConstraint, Boolean
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from ..database import Base
@@ -11,7 +11,8 @@ class PedidoItem(Base):
     __tablename__ = 'pedido_items'
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     pedido_id = Column(UUID(as_uuid=True), ForeignKey('pedidos.id'), nullable=False, index=True)
-    item_id = Column(UUID(as_uuid=True), ForeignKey('inventory_items.id'), nullable=False, index=True)
+    item_id = Column(UUID(as_uuid=True), ForeignKey('inventory_items.id'), nullable=True, index=True)
+    is_avulso = Column(Boolean, nullable=False, default=False, server_default='false')
     position = Column(Integer, nullable=False, default=0)
     item_name = Column(String(300), nullable=False)
     item_sku = Column(String(50))
@@ -19,12 +20,15 @@ class PedidoItem(Base):
     item_color = Column(String(50))
     item_category = Column(String(100))
     location = Column(String(20), nullable=False)
-    quantity = Column(Integer, nullable=False)
-    returned_quantity = Column(Integer, nullable=False, default=0, server_default='0')
+    quantity = Column(Numeric(10, 3), nullable=False)
+    returned_quantity = Column(Numeric(10, 3), nullable=False, default=0, server_default='0')
     unit_price_gs = Column(Numeric(15, 2), nullable=False)
+    discount_gs = Column(Numeric(15, 2), nullable=False, default=0, server_default='0')
     total_gs = Column(Numeric(15, 2), nullable=False)
     pedido = relationship('Pedido', back_populates='reserved_items')
     __table_args__ = (
+        CheckConstraint('(is_avulso AND item_id IS NULL) OR (NOT is_avulso AND item_id IS NOT NULL AND quantity = floor(quantity))', name='ck_pedido_item_identity'),
+        CheckConstraint('discount_gs >= 0 AND discount_gs <= quantity * unit_price_gs', name='ck_pedido_item_discount'),
         CheckConstraint('quantity > 0', name='ck_pedido_item_quantity'),
         CheckConstraint('returned_quantity >= 0 AND returned_quantity <= quantity', name='ck_pedido_item_returned'),
         CheckConstraint("location IN ('loja', 'deposito')", name='ck_pedido_item_location'),

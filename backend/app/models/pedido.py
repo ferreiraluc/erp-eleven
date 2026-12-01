@@ -19,7 +19,7 @@ class PedidoStatus(enum.Enum):
 class Pedido(Base):
     __tablename__ = "pedidos"
     __table_args__ = (
-        CheckConstraint("commerce_status IS NULL OR commerce_status IN ('reserved','conditional','returned','completed','cancelled')",
+        CheckConstraint("commerce_status IS NULL OR commerce_status IN ('quote','reserved','conditional','returned','completed','cancelled')",
                         name='ck_pedidos_commerce_status'),
     )
 

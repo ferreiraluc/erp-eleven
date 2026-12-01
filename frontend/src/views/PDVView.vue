@@ -2,7 +2,7 @@
   <div class="pdv-root" v-pdv-action-keyboard>
 
     <!-- PDV Header -->
-    <ModuleHeader title="PDV">
+    <ModuleHeader :title="pdv.mode === 'sale' ? 'PDV' : uiText(pdv.mode === 'quote' ? 'Orçamento' : 'Pedido')">
       <button
         :disabled="pdv.loading || pdv.checkoutUncertain"
         class="pdv-rate-btn erp-button erp-button--secondary erp-button--sm"
@@ -29,6 +29,15 @@
         </svg>
       </button>
     </ModuleHeader>
+    <slot name="workspaces" />
+    <div v-if="pdv.pendingOrder" class="pdv-order-recovery" role="alert">
+      {{ uiText('A confirmação do pedido está pendente. Confira a mesma solicitação antes de editar.') }}
+      <button class="erp-button erp-button--secondary erp-button--sm" :disabled="pdv.loading" @click="submitOrder()">{{ uiText('Conferir solicitação') }}</button>
+    </div>
+    <div v-if="pdv.checkoutUncertain && pdv.pendingSale" class="pdv-order-recovery" role="alert">
+      {{ uiText('A venda ainda não foi confirmada neste aparelho. Recupere a mesma solicitação sem duplicar.') }}
+      <button class="erp-button erp-button--secondary erp-button--sm" :disabled="pdv.loading" @click="retrySale">{{ uiText('Conferir venda') }}</button>
+    </div>
     <div v-if="!ratesReady" class="pdv-rates-status" role="status">
       {{ uiText(currencyStore.error ? 'Erro ao carregar taxas de câmbio' : currencyStore.currentRates ? 'Câmbio incompleto. Confira as taxas.' : 'Carregando taxas…') }}
       <button v-if="currencyStore.error" class="erp-button erp-button--sm" @click="currencyStore.loadCurrentRates()">{{ uiText('Tentar novamente') }}</button>
@@ -49,7 +58,7 @@
 
     <!-- Main layout -->
     <div class="pdv-layout">
-      <fieldset class="pdv-checkout-lock" :disabled="pdv.loading">
+      <fieldset class="pdv-checkout-lock" :disabled="pdv.loading || !!pdv.pendingOrder || pdv.checkoutUncertain">
 
       <!-- LEFT: Product search panel -->
       <div class="pdv-panel-products" :class="{ 'mobile-hidden': mobileTab !== 'products' }">
@@ -142,10 +151,24 @@
 
           <!-- Client -->
           <PDVCustomerPicker v-model:customer-id="pdv.clienteId" v-model:customer-name="pdv.clienteNome"
-            :disabled="pdv.loading || pdv.checkoutUncertain" @busy="customerBusy = $event" />
+            :required="pdv.mode === 'reserved'"
+            :disabled="pdv.loading || pdv.checkoutUncertain || !!pdv.order?.paid_gs" @busy="customerBusy = $event" />
+
+          <div class="pdv-order-mode">
+            <ErpSelect v-model="pdv.mode" :label="uiText('Tipo do atendimento')" :disabled="pdv.checkoutUncertain">
+              <option v-if="!pdv.order" value="sale">{{ uiText('Venda no PDV') }}</option>
+              <option v-if="pdv.order?.commerce_status !== 'reserved'" value="quote">{{ uiText('Orçamento · sem reserva') }}</option>
+              <option value="reserved">{{ uiText('Pedido · reservar peças') }}</option>
+            </ErpSelect>
+            <small v-if="pdv.mode === 'quote'">{{ uiText('Salve e baixe o orçamento sem pagamento e sem reservar estoque.') }}</small>
+            <small v-else-if="pdv.mode === 'reserved'">{{ uiText('As peças serão reservadas ao salvar. Você pode receber um sinal e concluir a venda depois.') }}</small>
+            <button v-if="pdv.order" type="button" class="erp-button erp-button--ghost erp-button--sm" @click="showOrderDetails = true">{{ pdv.order.numero_pedido }} · {{ uiText('PDF e detalhes salvos') }}</button>
+          </div>
 
           <p v-if="pdv.checkoutUncertain" role="alert" class="pdv-checkout-error">{{ cartText('uncertain') }}</p>
-          <p v-else-if="checkoutError" role="alert" class="pdv-checkout-error">{{ cartErrorText(checkoutError) }}</p>
+          <p v-else-if="checkoutError" role="alert" class="pdv-checkout-error">{{ cartErrorText(checkoutError) }}
+            <button v-if="pdv.order && !pdv.pendingOrder" type="button" class="erp-button erp-button--secondary erp-button--sm" @click="confirmReloadOrder">{{ uiText('Atualizar pedido') }}</button>
+          </p>
           <!-- Cart items -->
           <p v-if="pdv.allowNegativeStock && pdv.cart.length" class="pdv-negative-stock-note" role="status">{{ cartText('negativeStockConfirmed') }}</p>
           <div v-if="pdv.cart.length" class="pdv-cart-items">
@@ -215,6 +238,10 @@
           <div class="pdv-payment-section" v-if="pdv.cart.length">
 
             <div class="pdv-payment-divider">{{ $tr("💳 Pagamento") }}</div>
+            <div v-if="pdv.order?.paid_gs" class="pdv-order-paid">
+              <strong>{{ uiText('Já recebido no pedido') }}: {{ saleUsd(pdv.order.paid_gs, rateUsd) }}</strong>
+              <details><summary>{{ uiText('Pagamentos registrados') }}</summary><p v-for="payment in pdv.order.payments" :key="payment.id">{{ methodLabel(payment.method) }} · {{ paymentSymbol(payment.currency) }} {{ fmtNum(payment.amount_original) }}<small v-if="payment.reversed_at"> · {{ uiText('Estornado') }}</small><small v-else-if="payment.refunded_original"> · {{ uiText('Devolvido ao cliente') }}: {{ fmtNum(payment.refunded_original) }}</small></p></details>
+            </div>
 
             <!-- Payments added -->
             <div class="pay-entries-inline">
@@ -306,11 +333,16 @@
 
           </div>
 
+          <label v-if="pdv.cart.length" class="pdv-order-notes">{{ uiText('Observações') }}<textarea v-model="pdv.notas" rows="2" maxlength="4000" /></label>
+
         </div><!-- end pdv-cart-scroll -->
 
         <!-- Sticky confirm button -->
         <div class="pdv-pay-area">
-          <button class="pay-confirm-btn erp-button erp-button--primary"
+          <button v-if="pdv.cart.length" class="erp-button pdv-save-order" :class="pdv.mode === 'sale' ? 'erp-button--secondary' : 'erp-button--primary'" :disabled="!canSaveOrder" @click="confirmSaveOrder">
+            {{ uiText(pdv.mode === 'reserved' ? localPayments.length ? 'Salvar pedido e registrar recebimento' : 'Salvar pedido separado' : 'Salvar orçamento / pedido') }}
+          </button>
+          <button v-if="pdv.mode === 'sale' || canConfirmPayment" class="pay-confirm-btn erp-button erp-button--primary"
             :aria-busy="pdv.loading"
             :disabled="!canConfirmPayment || pdv.loading || pdv.checkoutUncertain || invalidQuantityDraft || invalidPriceDraft || !ratesReady || !pdv.cart.length"
             @click="confirmPayment">
@@ -328,7 +360,8 @@
     <!-- Modals -->
     <BarcodeScanner v-if="showScanner" @barcode-detected="onBarcodeDetected" @close="showScanner = false" />
     <PDVAvulsoModal v-if="showAvulso" :scanned-code="avulsoCode" :rates="{ PYG: 1, USD: rateUsd, BRL: rateBrl, EUR: rateEur }" @add="onAvulsoAdd" @close="showAvulso = false" />
-    <PDVReceiptModal v-if="showReceipt && pdv.lastSale" :sale="pdv.lastSale" @close="showReceipt = false" />
+    <PDVReceiptModal v-if="showReceipt && pdv.lastSale" :sale="pdv.lastSale" @close="closeReceipt" />
+    <OrderReservationDetails v-if="showOrderDetails && pdv.order" :order-id="pdv.order.id" @close="showOrderDetails = false" @edit="showOrderDetails = false" @updated="refreshOrderHistory" />
 
     <ExchangeRateModal v-if="showRateModal" @close="showRateModal = false" @saved="showToast(uiText('Taxas atualizadas'))" />
 
@@ -349,7 +382,9 @@ import ModuleHeader from '@/components/ModuleHeader.vue'
 import { uiText, uiLocale, uiNumber } from '@/i18n/uiText'
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { usePdvStore } from '@/stores/pdv'
+import { usePdvStore, type PdvStore } from '@/stores/pdv'
+import { orderReservations, reservationError, type OrderComposition } from '@/services/orderReservations'
+import OrderReservationDetails from '@/components/orders/OrderReservationDetails.vue'
 import { useCurrencyStore } from '@/stores/currency'
 import { prepareCatalogIndex, searchDeviceCatalog } from '@/services/catalogIndex'
 import { saleUsd } from '@/services/saleUsd'
@@ -370,11 +405,12 @@ import { usePdvCartText } from '@/components/pdv/cartMessages'
 const { cartText, cartErrorText } = usePdvCartText()
 
 const auth = useAuthStore()
-const pdv = usePdvStore()
+const props = defineProps<{ workspace?: PdvStore }>()
+const pdv = props.workspace || usePdvStore()
 const currencyStore = useCurrencyStore()
 
 // ── Panel / tab state ─────────────────────────────────────────────────────────
-const mobileTab = ref<'products' | 'cart'>('products')
+const mobileTab = ref<'products' | 'cart'>(pdv.uiDraft.mobileTab === 'cart' ? 'cart' : 'products')
 
 // ── Search ────────────────────────────────────────────────────────────────────
 const searchQuery = ref('')
@@ -397,8 +433,8 @@ const loadingSearch = ref(false)
 const barcodePending = ref(false)
 const searchError = ref(false)
 const selectedLocations = reactive<Record<string, StockLocation>>({})
-const quantityDrafts = reactive<Record<string, string>>({})
-const priceErrors = reactive<Record<string, boolean>>({})
+const quantityDrafts = reactive<Record<string, string>>({ ...(pdv.uiDraft.quantityDrafts as Record<string, string> || {}) })
+const priceErrors = reactive<Record<string, boolean>>({ ...(pdv.uiDraft.priceErrors as Record<string, boolean> || {}) })
 const invalidPriceDraft = computed(() => pdv.cart.some(item => priceErrors[item.id]))
 const quantityErrors = reactive<Record<string, unknown>>({})
 const checkoutError = ref<unknown>(null)
@@ -406,14 +442,16 @@ const invalidQuantityDraft = computed(() => pdv.cart.some(item => quantityErrors
   (quantityDrafts[item.id] !== undefined && Number(quantityDrafts[item.id]) !== item.quantity)))
 const showScanner = ref(false)
 const showAvulso = ref(false)
-const showReceipt = ref(false)
+const showReceipt = ref(!!pdv.lastSale)
+function closeReceipt() { showReceipt.value = false; pdv.lastSale = null }
+const showOrderDetails = ref(false)
 const avulsoCode = ref<string | null>(null)
 const searchInput = ref<HTMLInputElement>()
 const customerBusy = ref(false)
 
 // ── Exchange rates (from shared currency store) ───────────────────────────────
 // G$ per 1 USD
-const rateUsd = computed(() => currencyStore.exchangeRates['G$'])
+const rateUsd = computed(() => pdv.order?.usd_rate_gs || currencyStore.exchangeRates['G$'])
 // G$ per 1 BRL
 const rateBrl = computed(() => paymentRate('BRL', currencyStore.exchangeRates))
 // G$ per 1 EUR  (store['EUR'] = EUR per USD, so G$/EUR = G$/USD / EUR/USD)
@@ -427,12 +465,12 @@ function openRateModal() { showRateModal.value = true }
 
 // ── Payment state ────────────────────────────────────────────────────────────
 const localPayments = ref<CartPayment[]>(pdv.payments.map(payment => ({ ...payment })))
-const newMethod = ref('cash_usd')
+const newMethod = ref(typeof pdv.uiDraft.newMethod === 'string' ? pdv.uiDraft.newMethod : 'cash_usd')
 const newCurrency = computed(() => paymentCurrency(newMethod.value) || 'USD')
-const newAmount = ref<number | null>(null)
-const newRate = ref<number | null>(0)
-const newReference = ref('')
-const cardFeeEnabled = ref(true)
+const newAmount = ref<number | null>(typeof pdv.uiDraft.newAmount === 'number' ? pdv.uiDraft.newAmount : null)
+const newRate = ref<number | null>(typeof pdv.uiDraft.newRate === 'number' ? pdv.uiDraft.newRate : 0)
+const newReference = ref(typeof pdv.uiDraft.newReference === 'string' ? pdv.uiDraft.newReference : '')
+const cardFeeEnabled = ref(pdv.uiDraft.cardFeeEnabled !== false)
 const amountInput = ref<InstanceType<typeof DecimalInput>>()
 const totalIntent = ref<{ method: string; amount: number; rate: number; total: number; paid: number } | null>(null)
 const roundingSnapshots = new Map<string, CartRoundingSnapshot>(localPayments.value
@@ -458,7 +496,7 @@ function undoPaymentRounding() {
   roundingSnapshots.clear()
   totalIntent.value = null
 }
-const invalidDiscountDraft = ref(false)
+const invalidDiscountDraft = ref(!!pdv.uiDraft.invalidDiscountDraft)
 const discountAmount = computed(() => pdv.discountGs / (getRate(pdv.discountCurrency) || 1))
 const invalidDiscount = computed(() => invalidDiscountDraft.value || !Number.isFinite(pdv.discountGs) || pdv.discountGs < 0 || pdv.discountGs > pdv.subtotal || getRate(pdv.discountCurrency) <= 0)
 function changeDiscountCurrency(currency: string) {
@@ -477,7 +515,7 @@ function changeGlobalDiscount(value: number | null) {
   pdv.discountGs = converted
 }
 
-const PAYMENT_METHODS = computed(() => paymentMethods.map(m => ({ ...m, label: paymentLabel(m.value) })))
+const PAYMENT_METHODS = computed(() => paymentMethods.filter(m => pdv.mode === 'sale' || m.value !== 'fiado').map(m => ({ ...m, label: paymentLabel(m.value) })))
 const defaultRate = (currency: string) => paymentRate(currency, currencyStore.exchangeRates)
 const methodLabel = paymentLabel
 
@@ -490,6 +528,7 @@ watch(newMethod, () => {
 })
 watch(cardFeeEnabled, () => { newAmount.value = null; totalIntent.value = null })
 watch([rateUsd, rateBrl, rateEur], () => {
+  if (pdv.order || pdv.pendingOrder) return
   if (pdv.loading || pdv.checkoutUncertain) {
     ratesChangedDuringCheckout = true
     return
@@ -503,7 +542,7 @@ watch([rateUsd, rateBrl, rateEur], () => {
   }
 })
 watch(() => pdv.loading, loading => {
-  if (!loading && ratesChangedDuringCheckout && !pdv.checkoutUncertain) {
+  if (!loading && ratesChangedDuringCheckout && !pdv.checkoutUncertain && !pdv.order && !pdv.pendingOrder) {
     ratesChangedDuringCheckout = false
     undoPaymentRounding()
     newRate.value = defaultRate(newCurrency.value)
@@ -530,7 +569,7 @@ const referencePlaceholder = computed(() => newMethod.value.startsWith('card_') 
 const validRate = computed(() => Number.isFinite(newRate.value) && Number(newRate.value) > 0 && Number(newRate.value) <= 999999999)
 const canAddPayment = computed(() => validPaymentAmount(Number(newAmount.value), Number(newRate.value)) && (!cardSelected.value || !cardFeeEnabled.value || Number.isInteger(newAmount.value)) && (newMethod.value !== 'fiado' || !!pdv.clienteId))
 
-const payTotalPaid = computed(() => sumMoney(localPayments.value.map(p => p.amount_gs)))
+const payTotalPaid = computed(() => sumMoney([pdv.order?.paid_gs || 0, ...localPayments.value.map(p => p.amount_gs)]))
 const payRemaining = computed(() => Math.max(0, moneyCents(pdv.total) - moneyCents(payTotalPaid.value)) / 100)
 const canCoverShortfall = computed(() => !pdv.loading && !pdv.checkoutUncertain && !customerBusy.value && !barcodePending.value &&
   !invalidQuantityDraft.value && !invalidPriceDraft.value && discountToCoverShortfall(pdv.subtotal, pdv.discountGs, payTotalPaid.value) !== null)
@@ -547,7 +586,7 @@ const invalidNoncashChange = computed(() => payTroco.value > cashPaid.value + 0.
 const remainingInCurrency = computed(() =>
   validRate.value ? payRemaining.value / Number(newRate.value) : 0
 )
-const canConfirmPayment = computed(() => !invalidDiscount.value && !customerBusy.value && !barcodePending.value && !invalidNoncashChange.value && payTotalPaid.value >= pdv.total && localPayments.value.length > 0 && (!localPayments.value.some(p => p.method === 'fiado') || !!pdv.clienteId))
+const canConfirmPayment = computed(() => !invalidDiscount.value && !customerBusy.value && !barcodePending.value && !invalidNoncashChange.value && payTotalPaid.value >= pdv.total && (localPayments.value.length > 0 || !!pdv.order?.paid_gs) && (!localPayments.value.some(p => p.method === 'fiado') || pdv.mode === 'sale' && !!pdv.clienteId))
 
 function fillTotal() {
   if (!validRate.value) return
@@ -693,6 +732,7 @@ function canIncrease(item: CartItem) {
   return available !== null && item.quantity + 1 <= 9_999_999 && (item.quantity + 1 <= available || !!item.item_id && pdv.canSellWithoutStock(item.item_id, item.location))
 }
 function confirmStockException(itemId: string, name: string, location: string, quantity: number, excludeId?: string) {
+  if (pdv.mode !== 'sale') return true
   const available = pdv.availableStock(itemId, location, excludeId)
   if (available === null || (quantity <= available && !pdv.hasNegativeBalance(itemId)) || pdv.allowNegativeStock || (quantity > available && !pdv.canSellWithoutStock(itemId, location))) return true
   if (!confirm(cartText('confirmNegativeStock', { name, location: cartText(location), balance: available - quantity }))) return false
@@ -777,7 +817,7 @@ async function addToCart(item: InventoryItem) {
   } catch (error) { checkoutError.value = error; showToast(cartErrorText(error), 'error') }
 }
 function openAvulso(prefill?: string) { avulsoCode.value = prefill || null; showAvulso.value = true }
-function onAvulsoAdd(item: any) {
+function onAvulsoAdd(item: Omit<CartItem, 'id'>) {
   try { undoPaymentRounding(); pdv.addItem(item) } catch (error) { checkoutError.value = error; showToast(cartErrorText(error), 'error'); return }
   showAvulso.value = false
   showToast(uiText(`{0} adicionado`,{0:item.item_name}))
@@ -860,6 +900,7 @@ function resetPayment() {
 async function confirmPayment() {
   if (pdv.loading || pdv.checkoutUncertain || invalidQuantityDraft.value || invalidPriceDraft.value || !ratesReady.value || !canConfirmPayment.value) return
   checkoutError.value = null
+  if (pdv.mode !== 'sale' || pdv.order) { await submitOrder('checkout'); return }
   pdv.payments.splice(0, pdv.payments.length, ...localPayments.value)
   try {
     const sale = await pdv.completeSale(undefined, rateUsd.value)
@@ -868,10 +909,89 @@ async function confirmPayment() {
     resetPayment()
     showReceipt.value = true
     showToast(uiText(`Venda concluída!`), 'success')
-  } catch (e: any) {
+  } catch (e) {
     checkoutError.value = e
-    if (e?.response?.status === 409 && String(e?.response?.data?.detail || '').includes('câmbio mudou')) void currencyStore.loadCurrentRates()
+    const response = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response
+    if (response?.status === 409 && String(response?.data?.detail || '').includes('câmbio mudou')) void currencyStore.loadCurrentRates()
   }
+}
+
+const canSaveOrder = computed(() => pdv.cart.length > 0 && pdv.cart.length <= 200 && !pdv.loading && !pdv.pendingOrder && !pdv.checkoutUncertain &&
+  !invalidQuantityDraft.value && !invalidPriceDraft.value && !invalidDiscount.value && !customerBusy.value && !barcodePending.value && ratesReady.value &&
+  (pdv.mode !== 'reserved' || !!pdv.clienteId && payTotalPaid.value <= pdv.total && localPayments.value.every(payment => payment.method !== 'fiado')) && pdv.total >= (pdv.order?.paid_gs || 0))
+
+function confirmSaveOrder() {
+  if (!canSaveOrder.value) return
+  const text = pdv.mode === 'reserved'
+    ? uiText('Salvar o pedido e reservar as peças? Confirme somente pagamentos que já foram recebidos.')
+    : uiText('Salvar como orçamento, sem reservar estoque nem registrar os pagamentos digitados?')
+  if (confirm(text)) void submitOrder('save')
+}
+
+// Keep unfinished input validation and the payment form with its own tab, too.
+watch([mobileTab, newMethod, newAmount, newRate, newReference, cardFeeEnabled, invalidDiscountDraft,
+  () => ({ ...quantityDrafts }), () => ({ ...priceErrors })], () => {
+  pdv.uiDraft = { mobileTab: mobileTab.value, newMethod: newMethod.value, newAmount: newAmount.value,
+    newRate: newRate.value, newReference: newReference.value, cardFeeEnabled: cardFeeEnabled.value,
+    invalidDiscountDraft: invalidDiscountDraft.value, quantityDrafts: { ...quantityDrafts }, priceErrors: { ...priceErrors } }
+}, { flush: 'sync' })
+async function submitOrder(action?: 'save' | 'checkout') {
+  if (pdv.loading || pdv.checkoutUncertain) return
+  if (!pdv.pendingOrder && (!action || action === 'save' && !canSaveOrder.value || action === 'checkout' && !canConfirmPayment.value)) return
+  const mode = pdv.mode === 'reserved' ? 'reserved' : 'quote'
+  const payload: OrderComposition | undefined = action ? {
+    request_id: pdv.order ? crypto.randomUUID() : pdv.checkoutRequestId, confirm: true, expected_version: pdv.order?.commerce_version,
+    order_id: pdv.order?.id, mode, action, print_receipt: action === 'checkout',
+    pdv_cliente_id: pdv.clienteId, cliente_nome: pdv.clienteNome || undefined, usd_rate_gs: rateUsd.value, desconto_gs: pdv.discountGs, notas: pdv.notas,
+    items: pdv.cart.map(item => ({ item_id: item.item_id, is_avulso: item.is_avulso, item_name: item.item_name,
+      item_sku: item.item_sku, item_size: item.item_size, item_color: item.item_color, item_category: item.item_category,
+      location: item.location as 'loja' | 'deposito', quantity: item.quantity, unit_price_gs: item.unit_price_gs, discount_gs: item.discount_gs })),
+    payments: action === 'save' && mode === 'quote' ? [] : localPayments.value.map(payment => ({
+      method: payment.method, currency: payment.currency, amount_original: payment.amount_original,
+      exchange_rate: payment.exchange_rate, amount_gs: payment.amount_gs, card_fee_gs: payment.card_fee_gs,
+      card_fee_percent: payment.card_fee_percent, cambista_id: payment.cambista_id || undefined, reference: payment.reference || undefined })),
+  } : undefined
+  checkoutError.value = null
+  try {
+    const result = await pdv.saveOrder(payload)
+    if (disposed || (result.sale ? pdv.lastSale?.id !== result.sale.id : pdv.order?.id !== result.order.id)) return
+    resetPayment(); roundingSnapshots.clear(); totalIntent.value = null
+    refreshProductsAfterCheckout()
+    if (result.sale) { showReceipt.value = true; showToast(uiText('Venda concluída!'), 'success') }
+    else { showOrderDetails.value = true; showToast(uiText('Pedido salvo.'), 'success') }
+  } catch (error) { checkoutError.value = error; showToast(reservationError(error), 'error') }
+}
+async function reloadSavedOrder() {
+  if (!pdv.order || pdv.loading || pdv.pendingOrder) return
+  const id = pdv.order.id
+  try {
+    const result = await orderReservations.detail(id)
+    if (!disposed && pdv.order?.id === id) {
+      if (['quote', 'reserved'].includes(result.commerce_status)) pdv.loadOrder(result)
+      else { pdv.clearCart(); showOrderDetails.value = false }
+      resetPayment(); checkoutError.value = null
+    }
+  } catch (error) { showToast(reservationError(error), 'error') }
+}
+async function refreshOrderHistory() {
+  if (!pdv.order || pdv.loading || pdv.pendingOrder) return
+  const id = pdv.order.id
+  try {
+    const result = await orderReservations.detail(id)
+    if (disposed || pdv.order?.id !== id) return
+    if (['quote', 'reserved'].includes(result.commerce_status)) pdv.order = result
+    else { pdv.clearCart(); resetPayment(); showOrderDetails.value = false }
+  } catch (error) { showToast(reservationError(error), 'error') }
+}
+function confirmReloadOrder() {
+  if (confirm(uiText('Carregar o pedido salvo e descartar as alterações deste atendimento?'))) void reloadSavedOrder()
+}
+async function retrySale() {
+  try {
+    const sale = await pdv.retrySale()
+    if (disposed || pdv.lastSale?.id !== sale.id) return
+    resetPayment(); refreshProductsAfterCheckout(); showReceipt.value = true; checkoutError.value = null
+  } catch (error) { if (!disposed) checkoutError.value = error }
 }
 
 // ── Keyboard ──────────────────────────────────────────────────────────────────
@@ -891,12 +1011,19 @@ onMounted(() => {
   void currencyStore.loadCurrentRates()
   void doSearch()
   // Read the shared rates; network completion updates the reactive defaults.
-  newRate.value = defaultRate(newCurrency.value)
+  if (!newRate.value) newRate.value = defaultRate(newCurrency.value)
+  const ids = [...new Set(pdv.cart.map(line => line.item_id).filter((id): id is string => !!id))]
+  if (ids.length && !pdv.pendingOrder && !pdv.checkoutUncertain) {
+    pdv.forgetStock()
+    void inventoryAPI.getAvailability(ids).then(items => { if (!disposed) pdv.rememberStock(items) })
+      .catch(() => { if (!disposed) showToast(uiText('Não foi possível confirmar o saldo. Tente novamente online.'), 'error') })
+  }
 })
 onUnmounted(() => { disposed = true; searchGeneration++; searchController?.abort(); relatedController?.abort(); document.removeEventListener('keydown', onKeydown); clearTimeout(toastTimer); clearTimeout(searchTimer) })
 </script>
 
 <style scoped>
+.pdv-order-mode{display:grid;gap:6px;padding:8px 14px}.pdv-order-mode small{color:#64748b;font-size:11px;line-height:1.4}.pdv-order-paid{margin:8px 14px;padding:10px;background:#ecfdf5;color:#047857;border-radius:10px;font-size:12px}.pdv-order-paid summary{cursor:pointer;margin-top:6px}.pdv-order-paid p{margin:5px 0}.pdv-save-order{width:100%;margin-bottom:6px}.pdv-order-notes{display:grid;gap:5px;padding:10px 14px;color:#64748b;font-size:12px}.pdv-order-notes textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid #dbe3ee;border-radius:9px;font:inherit;resize:vertical}.pdv-order-recovery{padding:10px;background:#fffbeb;color:#92400e;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pay-card-preview,.pay-card-summary{display:grid;gap:5px;padding:10px 12px;background:#f5f3ff;color:#5b21b6;border-radius:10px;font-size:13px;overflow-wrap:anywhere}.pay-card-preview small{font-size:11px}.pay-card-summary{margin:8px 12px}
 .pay-card-fee-choice { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; color: #475569; }
 .pay-card-fee-choice input { width: 18px; height: 18px; accent-color: #6d28d9; flex-shrink: 0; }
