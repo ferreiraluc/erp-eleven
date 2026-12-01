@@ -482,9 +482,9 @@ ao aplicativo. Instalar por cima preserva package ID e certificado; não exige
 recriar a conta nem mudar as credenciais do Firebase. A validade da sessão,
 consulta offline e necessidade de internet para gravar operações continuam.
 
-Bundle de origem `afff082a66ddecfed031c4ad7344ff81d2797de9`, com FCM.
+Bundle de origem `bb8656b6bf34cef9a50efd23d38a764d0a1695a1`, com FCM.
 APK: 45.956.154 bytes; SHA-256
-`a6d8cf093d882b52900ac8d03152d1a0c8517c13d0d126d504df15051044baeb`.
+`f2b626400e20e9016c2156f97841d7120bcd5f8d3288bf2b918d947cf43b66f4`.
 Assinatura v2/v3 e certificado mantidos; versão/package ID, ausência de debuggable
 e recursos Firebase conferidos. Testes/lint/build Android e compilação iOS de
 simulador passaram. Não foi realizada instalação física em aparelho da loja.
