@@ -230,7 +230,7 @@ rodapé do login web. Não há publicação pública nas buscas das lojas nesta 
 A página tem recursos próprios, sem carregar o ERP ou exigir uma sessão, mas o
 aplicativo continua exigindo login e as mesmas permissões do servidor.
 
-- **Android:** APK privado definitivo **1.0.5**, com versão, tamanho e SHA-256,
+- **Android:** APK privado definitivo **1.0.6**, com versão, tamanho e SHA-256,
   assinado com chave de release estável. A identidade `com.elevenparispy.erp` é
   distinta do `.pilot`: instala separado do piloto e pede um novo login. Os dados
   continuam no ERP, sem migração ou cópia. Atualizações dessa versão devem preservar
@@ -450,3 +450,21 @@ foram aprovados. A identidade do APK, configuração FCM, integridade e assinatu
 v2/v3 foram conferidas antes da publicação. Nenhuma impressão operacional foi
 acionada para validar a interface. O aceite TCP não comprova a saída física do
 papel; confirmar no aparelho após instalar. Atualizar o site não substitui o APK.
+
+
+### Android 1.0.6 — precisão do PDV e consulta local
+
+A versão 1.0.6 (`versionCode=7`) mantém package ID e certificado da 1.0.5,
+portanto permite atualizar por cima, sem desinstalar. Bundle de origem
+`a0225d7a1854c8008b9f2f74e42e696704f93f49`, com FCM habilitado pela CI existente.
+Corrige fechamento MaquinaThais com várias unidades, soma decimal dos pagamentos
+e prévia de busca iniciada ao digitar. PDV/Estoque mostram a observação de saldo
+salvo por local e sua data enquanto aguardam confirmação online.
+
+APK verificado em v2/v3, versão/package ID conferidos, sem debuggable, mesmo
+certificado público `b5231c3bd0b24d5305a71f293127f5da6c1e414d12b44ec4032e65dfa6ea8507`.
+Tamanho: 45.956.602 bytes. SHA-256:
+`7ad85f09bc364a4d020771a855fe9c4ab2c038cd4aa45bc3919892b57439222a`.
+Android unit tests/lint/build e compilação iOS de simulador passaram. O teste
+físico de instalação/uso na rede da loja continua dependente dos aparelhos.
+A implantação web não atualiza automaticamente o APK incorporado.
