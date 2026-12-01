@@ -146,3 +146,13 @@ Limites da revisão:
 - Foram preservadas as versões das demais bibliotecas AndroidX, Firebase, ZXing,
   ML Kit e ION quando a consulta das versões declaradas não indicou advisory.
   Não foi realizado upgrade amplo por existir uma versão mais recente.
+
+## Correção de 01/12/2026 — WebSocket do agente WhatsApp
+
+O check de publicação identificou o [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr),
+que permite esgotar memória por respostas automáticas Pong sem limite. O lock do
+agente passa de `ws 8.22.0` para `8.23.1`, dentro da faixa já aceita pelo Baileys,
+sem alterar a versão do provedor, permissões ou fluxo de mensagens. A versão
+corrigida da linha 8 começa em `8.23.0`. Validação local: 66 testes, verificação
+de sintaxe e `npm audit --omit=dev --audit-level=high` sem vulnerabilidades
+reportadas no momento da consulta.

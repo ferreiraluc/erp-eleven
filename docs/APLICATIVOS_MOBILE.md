@@ -230,7 +230,7 @@ rodapé do login web. Não há publicação pública nas buscas das lojas nesta 
 A página tem recursos próprios, sem carregar o ERP ou exigir uma sessão, mas o
 aplicativo continua exigindo login e as mesmas permissões do servidor.
 
-- **Android:** APK privado definitivo **1.0.6**, com versão, tamanho e SHA-256,
+- **Android:** APK privado definitivo **1.0.7**, com versão, tamanho e SHA-256,
   assinado com chave de release estável. A identidade `com.elevenparispy.erp` é
   distinta do `.pilot`: instala separado do piloto e pede um novo login. Os dados
   continuam no ERP, sem migração ou cópia. Atualizações dessa versão devem preservar
@@ -481,3 +481,10 @@ A nova interface depende da atualização do APK, pois o frontend é incorporado
 ao aplicativo. Instalar por cima preserva package ID e certificado; não exige
 recriar a conta nem mudar as credenciais do Firebase. A validade da sessão,
 consulta offline e necessidade de internet para gravar operações continuam.
+
+Bundle de origem `afff082a66ddecfed031c4ad7344ff81d2797de9`, com FCM.
+APK: 45.956.154 bytes; SHA-256
+`a6d8cf093d882b52900ac8d03152d1a0c8517c13d0d126d504df15051044baeb`.
+Assinatura v2/v3 e certificado mantidos; versão/package ID, ausência de debuggable
+e recursos Firebase conferidos. Testes/lint/build Android e compilação iOS de
+simulador passaram. Não foi realizada instalação física em aparelho da loja.
