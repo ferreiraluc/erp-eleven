@@ -1719,8 +1719,10 @@ operações em lote e impressão, ausência de histórico e recusa de envio dire
 
 ### Consulta e contagem de resultados (30/11/2026)
 
-Buscas textuais contam e paginam em uma única consulta com `count() over()`,
+Buscas textuais sem fotos originais (`include_images=false`) contam e paginam
+em uma única consulta com `count() over()`,
 evita-se repetir o filtro de texto. Páginas além do fim usam contagem de fallback.
-Listagem sem busca mantém o caminho anterior. Ordenação por alteração tem desempate
+Listagem sem busca e respostas legadas com fotos originais mantêm o caminho
+anterior, evitando materializar imagens de todo o catálogo. Ordenação por alteração tem desempate
 por ID; o índice local acompanha a ordenação por cadastro/alteração e categorias
 com subcategorias. A cópia não autoriza saldo, reservas ou movimentações.

@@ -253,7 +253,15 @@ def test_search_counts_in_one_scan_and_preserves_empty_page_total(stock_app):
     assert result.json()['total'] == 4
     assert len([sql for sql in statements if 'count(' in sql.lower()]) == 1
     assert any('OVER ()' in sql for sql in statements)
-    beyond = client.get('/api/inventory/items', params={'search': 'camiseta', 'page': 10, 'page_size': 1}).json()
+    beyond = client.get('/api/inventory/items', params={'search': 'camiseta', 'include_images': False, 'page': 10, 'page_size': 1}).json()
     assert beyond['total'] == 4 and beyond['items'] == []
-    empty = client.get('/api/inventory/items', params={'search': 'inexistentezzzz'}).json()
+    empty = client.get('/api/inventory/items', params={'search': 'inexistentezzzz', 'include_images': False}).json()
     assert empty['total'] == 0 and empty['items'] == [] and empty['total_pages'] == 1
+    statements.clear()
+    sa.event.listen(engine, 'before_cursor_execute', capture)
+    try:
+        originals = client.get('/api/inventory/items', params={'search': 'camiseta', 'include_images': True})
+    finally:
+        sa.event.remove(engine, 'before_cursor_execute', capture)
+    assert originals.status_code == 200 and originals.json()['total'] == 4
+    assert not any('OVER ()' in sql for sql in statements)

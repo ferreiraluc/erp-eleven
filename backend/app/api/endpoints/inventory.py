@@ -312,11 +312,13 @@ def list_items(
     offset = (page - 1) * page_size
     # Text/size matching can evaluate many normalized expressions. Count the
     # filtered rows in the same scan as the page, instead of running it twice.
-    # Unfiltered catalog pages retain the cheaper independent count/index walk.
+    # Unfiltered pages and legacy responses with original photos retain the
+    # independent count: a window must not spool all originals before LIMIT.
+    combine_count = bool(searched and not include_images)
     count_query = query
-    total = None if searched else query.count()
+    total = None if combine_count else query.count()
     query = catalog_query(query, include_images)
-    if searched:
+    if combine_count:
         query = query.add_columns(func.count().over().label('matched_total'))
     if sort_by == "updated_at":
         items = query.order_by(Item.updated_at.desc(), Item.id.desc()).offset(offset).limit(page_size).all()
@@ -325,7 +327,7 @@ def list_items(
     else:
         items = query.order_by(*([searched.rank] if searched else []), Item.name, Item.color, Item.size, Item.id).offset(offset).limit(page_size).all()
 
-    if searched:
+    if combine_count:
         # Beyond the last page there is no row to carry the window count.
         total = items[0][2] if items else (count_query.count() if offset else 0)
         items = [(row[0], row[1]) for row in items]

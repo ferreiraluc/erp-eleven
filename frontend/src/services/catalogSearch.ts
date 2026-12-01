@@ -149,7 +149,7 @@ export function searchCatalog(
     matches.push({ entry, rank })
   }
   const dateSort = filters.sort_by === 'created_at' || filters.sort_by === 'updated_at'
-    ? filters.sort_by : !query ? 'created_at' : null
+    ? filters.sort_by : !query && filters.sort_by === undefined ? 'created_at' : null
   matches.sort(
     (a, b) =>
       (dateSort ? String(b.entry.row[dateSort] || '').localeCompare(String(a.entry.row[dateSort] || ''))

@@ -55,6 +55,7 @@ it('keeps category descendants, partial locations and newest sorting aligned wit
     row('b', 'Camiseta B', { category: 'Roupas > Camisetas', location: 'Arara 12', created_at: '2026-11-01' }),
     row('c', 'Outro', { category: 'Roupas íntimas', location: 'Arara 12' })].map(searchable)
   expect(searchCatalog(index, 'camiseta', { category: 'Roupas', location: 'Arara', sort_by: 'created_at' }).map(r => r.id)).toEqual(['b', 'a'])
+  expect(searchCatalog(index, '', { category: 'Roupas', sort_by: '' }).map(r => r.id)).toEqual(['a', 'b'])
 })
 
 it('exposes only timestamped consistent saved stock separately from live quantities', () => {
