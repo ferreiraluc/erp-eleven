@@ -28,6 +28,30 @@ def test_logging_never_emits_provider_secrets_queries_or_exception_parameters(mo
     assert 'ValueError' in value
 
 
+@pytest.mark.parametrize('pool_timeout', [True, False])
+def test_http_timeout_source_is_identifiable_without_exception_contents(monkeypatch, pool_timeout):
+    import asyncio
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
+    from starlette.requests import Request
+    from app import main
+    output = StringIO()
+    handler = logging.StreamHandler(output)
+    logger = logging.getLogger('http-timeout-fixture')
+    logger.addHandler(handler)
+    monkeypatch.setattr(main, 'logger', logger)
+    async def fail(request):
+        error = PoolTimeout if pool_timeout else TimeoutError
+        raise error('private-password SQL parameters customer-name')
+    try:
+        response = asyncio.run(main.log_requests(Request({'type': 'http', 'method': 'GET', 'path': '/test'}), fail))
+    finally:
+        logger.removeHandler(handler)
+    assert response.status_code == 500
+    assert 'X-Request-ID' in response.headers
+    assert ('source=sqlalchemy.exc' if pool_timeout else 'source=builtins') in output.getvalue()
+    assert 'private-password' not in output.getvalue() and 'customer-name' not in output.getvalue()
+
+
 def test_health_reports_failure_closes_connection_and_detects_stalled_worker(monkeypatch):
     from app import main
     class DB:

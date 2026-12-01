@@ -428,7 +428,9 @@ Na amostra das últimas 100 entradas de `/items`, consultas variaram de dezenas
 de milissegundos a 13,07 s. Não é p95 global nem medição da rede da loja. A janela
 contém 12 respostas 500 e duas 502; erros `TimeoutError` próximos de três segundos
 aparecem em consultas e filas. A origem exata do timeout ainda precisa de
-instrumentação; não foi atribuída definitivamente ao Wi-Fi nem ao banco, e esta
+instrumentação; o log de falha agora registra o módulo da exceção (`source`),
+distinguindo espera de pool SQLAlchemy de timeout de rede/async, sem valores de
+SQL ou dados pessoais. A origem não foi atribuída definitivamente ao Wi-Fi nem ao banco, e esta
 correção não afirma eliminá-los.
 
 Comparação isolada PostgreSQL 17, 50.000 produtos sintéticos, mesmos filtros e

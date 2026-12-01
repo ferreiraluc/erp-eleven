@@ -251,7 +251,10 @@ async def log_requests(request: Request, call_next):
     try:
         response = await call_next(request)
     except Exception as exc:
-        logger.error('[CRASH] request_id=%s type=%s',request_id,type(exc).__name__)
+        # Distinguish a SQLAlchemy pool timeout from a network/async timeout
+        # without logging exception values, SQL parameters or credentials.
+        logger.error('[CRASH] request_id=%s type=%s source=%s',
+                     request_id, type(exc).__name__, type(exc).__module__)
         response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
     route = getattr(request.scope.get('route'),'path','unmatched')
     response.headers['X-Request-ID'] = request_id
