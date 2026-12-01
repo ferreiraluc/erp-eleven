@@ -5,7 +5,7 @@
     <p>
       {{
         uiText(
-          'Índice local de produtos para agilizar as consultas no estoque e no PDV. Fotos e saldos não são armazenados; vendas continuam confirmadas no servidor.',
+          'Consulta rápida com o último saldo salvo por local e sua data. Atualização automática durante o uso; vendas e alterações são confirmadas online.',
         )
       }}
     </p>

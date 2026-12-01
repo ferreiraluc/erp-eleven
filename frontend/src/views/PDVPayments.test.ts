@@ -84,6 +84,40 @@ it('shows product search and cart prices in G$, U$ and R$ and uses current excha
   expect(root.querySelector('.pdv-total-usd')?.textContent).toContain('R$ 550')
 })
 
+it('shows cached results before network debounce and preserves a late local reply after failure', async () => {
+  const cached = {id:'saved',name:'Camiseta salva',catalog_cached:true,sale_price:80,sale_currency:'USD',stock_loja:null,stock_deposito:null,current_stock:null,
+    catalog_saved_stock:{loja:2,deposito:3,at:'2026-11-30T18:00:00Z'}}
+  mocks.indexSearch.mockResolvedValueOnce([cached])
+  mocks.getItems.mockClear()
+  await set('.pdv-search-input','Camiseta'); await tick(); await tick()
+  expect(root.querySelector('.pdv-results')?.textContent).toContain('Camiseta salva')
+  expect(root.querySelector('.saved-stock-hint')?.textContent).toContain('2 L | 3 D')
+  expect(mocks.getItems).not.toHaveBeenCalled()
+  let resolveLocal!: (rows: unknown[]) => void
+  mocks.indexSearch.mockReturnValueOnce(new Promise(resolve => { resolveLocal = resolve }))
+  mocks.getItems.mockRejectedValueOnce(new Error('Offline'))
+  await set('.pdv-search-input','Camiseta outra')
+  await vi.advanceTimersByTimeAsync(300); await tick()
+  resolveLocal([cached]); await tick(); await tick()
+  expect(root.querySelector('.pdv-results')?.textContent).toContain('Camiseta salva')
+  expect(usePdvStore().availableStock('saved','loja')).toBeNull()
+})
+
+it('never replaces a confirmed empty search or a newer query with a delayed cache reply', async () => {
+  let resolveOld!: (rows: unknown[]) => void
+  mocks.indexSearch.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
+  await set('.pdv-search-input','antigo')
+  let resolveNew!: (rows: unknown[]) => void
+  mocks.indexSearch.mockReturnValueOnce(new Promise(resolve => { resolveNew = resolve }))
+  mocks.getItems.mockResolvedValueOnce({ items: [], total: 0 })
+  await set('.pdv-search-input','novo'); await vi.advanceTimersByTimeAsync(300); await tick()
+  resolveOld([{ id:'old',name:'Resultado antigo',catalog_cached:true }])
+  resolveNew([{ id:'new',name:'Resultado local atrasado',catalog_cached:true }])
+  await tick(); await tick()
+  expect(root.textContent).not.toContain('Resultado antigo')
+  expect(root.textContent).not.toContain('Resultado local atrasado')
+})
+
 
 it('updates prices while typing comma decimals, changes currency and keeps removal beside the inputs', async () => {
   const price=input('.pdv-ci-price');price.focus()
@@ -182,6 +216,45 @@ async function setRoundingExample() {
   item.original_price = 428.575
   await tick()
 }
+
+it('settles MaquinaThais to the ledger cent for several units and restores it on removal', async () => {
+  mocks.rates['G$'] = 6000; mocks.rates['R$'] = 5.1; await tick()
+  const store = usePdvStore(), line = store.cart[0]
+  line.quantity = 3; line.unit_price_gs = 111112; await tick()
+  await method('maquina_thais')
+  button('.pay-btn-total').click(); await tick()
+  expect(input('.pay-amount-input').value.replace(',', '.')).toBe('283.34')
+  button('.pay-btn-add').click(); await tick()
+  expect(store.total).toBe(333341.18)
+  expect(store.totalPaid).toBe(333341.18)
+  expect(store.remaining).toBe(0)
+  expect(button('.pay-confirm-btn').disabled).toBe(false)
+  expect(root.querySelector('.pay-troco')).toBeNull()
+  button('.pay-entry-remove').click(); await tick()
+  expect(store.total).toBe(333336)
+  expect(line.unit_price_gs).toBe(111112)
+  expect(line.discount_gs).toBe(0)
+})
+
+it('does not leave a floating-point remainder after a paid MaquinaThais total', async () => {
+  mocks.rates['G$'] = 6000; mocks.rates['R$'] = 5.1; await tick()
+  const store = usePdvStore(), line = store.cart[0]
+  line.unit_price_gs = 10076.47
+  store.addItem({ ...line, item_name: 'Segunda peça', unit_price_gs: 10076.47 })
+  await tick(); await method('maquina_thais')
+  button('.pay-btn-total').click(); await tick(); button('.pay-btn-add').click(); await tick()
+  expect(store.total).toBe(20152.94)
+  expect(store.remaining).toBe(0)
+  expect(button('.pay-confirm-btn').disabled).toBe(false)
+})
+
+it('preserves an actual MaquinaThais shortage beyond conversion rounding', async () => {
+  await method('maquina_thais'); await set('.pay-amount-input', '499,98')
+  button('.pay-btn-add').click(); await tick()
+  expect(usePdvStore().total).toBe(650000)
+  expect(usePdvStore().remaining).toBe(26)
+  expect(button('.pay-confirm-btn').disabled).toBe(true)
+})
 
 it('closes a Total payment without artificial change and restores the draft after navigating away', async () => {
   await setRoundingExample()

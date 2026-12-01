@@ -87,6 +87,7 @@
               <div class="pdv-result-stock" :class="productAvailable(item) === null ? 'stock-unknown' : productAvailable(item) !== null && productAvailable(item)! <= 0 ? 'stock-out' : 'stock-ok'">
                 {{ cartText('available', { quantity: displayStock(productAvailable(item)) }) }} {{ $tr("un") }}
                 <span v-if="item.catalog_cached"> · {{ uiText('Consulta local · conferir saldo online') }}</span><span v-else-if="productAvailable(item) === null"> · {{ inventoryText('Revisar estoque') }}</span>
+                <SavedStockHint :item="item" />
               </div>
               <label class="pdv-stock-location" @click.stop>
                 {{ cartText('location') }}
@@ -119,7 +120,7 @@
           <p class="pdv-shortcut-hint">{{ $tr("Atalho:") }} <kbd>F2</kbd> {{ $tr("busca ·") }} <kbd>F5</kbd> {{ $tr("pagar ·") }} <kbd>Esc</kbd> {{ $tr("voltar") }}</p>
         </div>
         <div v-else-if="loadingSearch"></div>
-        <div v-else-if="searchError" class="pdv-search-error" role="alert">{{ cartText('searchFailed') }} <button class="erp-button erp-button--sm" @click="doSearch">{{ uiText('Tentar novamente') }}</button></div>
+        <div v-else-if="searchError" class="pdv-search-error" role="alert">{{ cartText('searchFailed') }} <button class="erp-button erp-button--sm" @click="doSearch()">{{ uiText('Tentar novamente') }}</button></div>
         <div v-else class="pdv-no-results">
           <p>{{ $tr("Nenhum produto encontrado para \"") }}{{ searchQuery }}"</p>
           <button class="pdv-btn-avulso erp-button erp-button--primary" @click="openAvulso(searchQuery)">{{ $tr("+ Adicionar como item avulso") }}</button>
@@ -188,7 +189,7 @@
                 <div class="pdv-ci-line-summary">
                   <span v-if="quantityErrors[item.id]" class="pdv-quantity-error" role="alert">{{ cartErrorText(quantityErrors[item.id]) }}</span>
                   <span v-if="priceErrors[item.id]" class="pdv-quantity-error" role="alert">{{ uiText('Informe um preço válido.') }}</span>
-                  <span class="pdv-ci-total" aria-live="polite">{{ fmtGs(item.quantity * item.unit_price_gs - item.discount_gs) }}</span>
+                  <span class="pdv-ci-total" aria-live="polite">{{ fmtGs(lineMoneyCents(item.quantity, item.unit_price_gs, item.discount_gs) / 100) }}</span>
                 </div>
               </div>
             </div>
@@ -354,7 +355,8 @@ import { prepareCatalogIndex, searchDeviceCatalog } from '@/services/catalogInde
 import { saleUsd } from '@/services/saleUsd'
 import { inventoryAPI, type InventoryItem, type ProductRelation, type RelatedProductCursor } from '@/services/api'
 import { displayStock, availableStock } from '@/services/inventoryStock'
-import { paymentMethods, paymentCurrency, paymentLabel, paymentSymbol, paymentRate, isCardPayment, cardCharge, cardPaymentAmounts, validPaymentAmount, discountToCoverShortfall } from '@/services/pdvPayments'
+import { paymentMethods, paymentCurrency, paymentLabel, paymentSymbol, paymentRate, isCardPayment, cardCharge, cardPaymentAmounts, validPaymentAmount, discountToCoverShortfall, moneyCents, lineMoneyCents, sumMoney } from '@/services/pdvPayments'
+import SavedStockHint from '@/components/inventory/SavedStockHint.vue'
 import { useInventoryI18n } from '@/components/inventory/i18n'
 const { tr: inventoryText } = useInventoryI18n()
 import BarcodeScanner from '@/components/inventory/BarcodeScanner.vue'
@@ -528,8 +530,8 @@ const referencePlaceholder = computed(() => newMethod.value.startsWith('card_') 
 const validRate = computed(() => Number.isFinite(newRate.value) && Number(newRate.value) > 0 && Number(newRate.value) <= 999999999)
 const canAddPayment = computed(() => validPaymentAmount(Number(newAmount.value), Number(newRate.value)) && (!cardSelected.value || !cardFeeEnabled.value || Number.isInteger(newAmount.value)) && (newMethod.value !== 'fiado' || !!pdv.clienteId))
 
-const payTotalPaid = computed(() => localPayments.value.reduce((s, p) => s + p.amount_gs, 0))
-const payRemaining = computed(() => Math.max(0, pdv.total - payTotalPaid.value))
+const payTotalPaid = computed(() => sumMoney(localPayments.value.map(p => p.amount_gs)))
+const payRemaining = computed(() => Math.max(0, moneyCents(pdv.total) - moneyCents(payTotalPaid.value)) / 100)
 const canCoverShortfall = computed(() => !pdv.loading && !pdv.checkoutUncertain && !customerBusy.value && !barcodePending.value &&
   !invalidQuantityDraft.value && !invalidPriceDraft.value && discountToCoverShortfall(pdv.subtotal, pdv.discountGs, payTotalPaid.value) !== null)
 function coverShortfallWithDiscount() {
@@ -538,9 +540,9 @@ function coverShortfallWithDiscount() {
   const discount = discountToCoverShortfall(pdv.subtotal, pdv.discountGs, payTotalPaid.value)
   if (discount !== null) { pdv.discountGs = discount; invalidDiscountDraft.value = false }
 }
-const payTroco = computed(() => Math.max(0, payTotalPaid.value - pdv.total))
-const cashPaid = computed(() => localPayments.value.reduce((sum, payment) =>
-  sum + (payment.method.startsWith('cash_') ? payment.amount_gs : 0), 0))
+const payTroco = computed(() => Math.max(0, moneyCents(payTotalPaid.value) - moneyCents(pdv.total)) / 100)
+const cashPaid = computed(() => sumMoney(localPayments.value.map(payment =>
+  payment.method.startsWith('cash_') ? payment.amount_gs : 0)))
 const invalidNoncashChange = computed(() => payTroco.value > cashPaid.value + 0.001)
 const remainingInCurrency = computed(() =>
   validRate.value ? payRemaining.value / Number(newRate.value) : 0
@@ -557,14 +559,14 @@ function fillTotal() {
 function addPayment() {
   if (!canAddPayment.value) return
   const rate = newCurrency.value === 'GS' ? 1 : Math.round(Number(newRate.value) * 1e6) / 1e6
-  const amountGs = newCurrency.value === 'GS' ? Number(newAmount.value) : Number(newAmount.value) * rate
+  const amountGs = lineMoneyCents(Number(newAmount.value), rate) / 100
   const payment: CartPayment = {
     id: crypto.randomUUID(),
     method: newMethod.value,
     currency: newCurrency.value,
     amount_original: Number(newAmount.value),
     exchange_rate: rate,
-    amount_gs: Math.round(amountGs * 100) / 100,
+    amount_gs: amountGs,
     cambista_id: null,
     reference: newReference.value || null,
     label: methodLabel(newMethod.value),
@@ -641,20 +643,28 @@ function onSearchInput() {
   searchResults.value = []; searchError.value = false
   if (!searchQuery.value.trim()) { loadingSearch.value = false; if (!recentProducts.value.length) void doSearch(); return }
   loadingSearch.value = true
-  searchTimer = setTimeout(doSearch, 280)
+  const request = searchGeneration
+  previewDeviceSearch(request, searchQuery.value.trim())
+  searchTimer = setTimeout(() => doSearch(request), 280)
 }
-async function doSearch() {
-  invalidateProductSearch()
+let serverSearchGeneration = -1
+function previewDeviceSearch(request: number, query: string) {
+  void prepareCatalogIndex(auth.user?.id).then(()=>searchDeviceCatalog(query,{status:'active', ...(query ? {} : {sort_by:'created_at'})})).then(rows=>{
+    if(disposed || request!==searchGeneration || serverSearchGeneration===request || !rows.length)return
+    if(query)searchResults.value=rows;else recentProducts.value=rows.slice(0,8)
+  }).catch(() => {})
+}
+async function doSearch(preparedRequest?: number) {
+  if (preparedRequest === undefined) invalidateProductSearch()
+  else if (preparedRequest !== searchGeneration) return
   const request = searchGeneration, query = searchQuery.value.trim()
   searchController = new AbortController()
   loadingSearch.value = true; searchError.value = false
-  void prepareCatalogIndex(auth.user?.id).then(()=>searchDeviceCatalog(query,{status:'active'})).then(rows=>{
-    if(disposed || request!==searchGeneration || !loadingSearch.value || !rows.length)return
-    if(query)searchResults.value=rows;else recentProducts.value=rows
-  })
+  if (preparedRequest === undefined) previewDeviceSearch(request, query)
   try {
     const res = await inventoryAPI.getItems({ search: query || undefined, page_size: query ? 20 : 8, status: 'active', sort_by: query ? undefined : 'created_at', include_images: false }, searchController.signal)
     if (disposed || request !== searchGeneration) return
+    serverSearchGeneration = request
     pdv.rememberStock(res.items)
     if (query) searchResults.value = res.items
     else recentProducts.value = res.items

@@ -309,16 +309,26 @@ def list_items(
     else:
         pass  # no filter, show all
 
-    total = query.count()
     offset = (page - 1) * page_size
+    # Text/size matching can evaluate many normalized expressions. Count the
+    # filtered rows in the same scan as the page, instead of running it twice.
+    # Unfiltered catalog pages retain the cheaper independent count/index walk.
+    count_query = query
+    total = None if searched else query.count()
     query = catalog_query(query, include_images)
+    if searched:
+        query = query.add_columns(func.count().over().label('matched_total'))
     if sort_by == "updated_at":
-        items = query.order_by(Item.updated_at.desc()).offset(offset).limit(page_size).all()
+        items = query.order_by(Item.updated_at.desc(), Item.id.desc()).offset(offset).limit(page_size).all()
     elif sort_by == "created_at":
         items = query.order_by(Item.created_at.desc(), Item.id.desc()).offset(offset).limit(page_size).all()
     else:
         items = query.order_by(*([searched.rank] if searched else []), Item.name, Item.color, Item.size, Item.id).offset(offset).limit(page_size).all()
 
+    if searched:
+        # Beyond the last page there is no row to carry the window count.
+        total = items[0][2] if items else (count_query.count() if offset else 0)
+        items = [(row[0], row[1]) for row in items]
     total_pages = (total + page_size - 1) // page_size if total > 0 else 1
 
     item_responses = []

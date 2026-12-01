@@ -1490,14 +1490,17 @@ SQL, usando os índices de catálogo existentes. Não há alteração de SKU/mod
 O estoque e o PDV preparam automaticamente um índice local após alguns segundos
 de uso autenticado, quando a página está visível e a conexão permite. A cópia é
 feita em páginas de até 500, por cursor da chave primária, sem COUNT/offset,
-fotos, saldos, custos, documentos ou fornecedores. A descrição local contém até
+fotos originais, custos, documentos ou fornecedores. Desde 30/11/2026 usa o
+endpoint `/offline-catalog`, com dono validado e saldo físico por local datado.
+A descrição local contém até
 512 caracteres; buscas longas/avançadas continuam sendo reconciliadas pelo servidor.
 A cópia completa fica em IndexedDB; busca e persistência executam em Web Worker.
 Cada índice comporta até 75 mil registros/64 MiB de dados serializados, sujeito à
 quota real do navegador. O worker libera sua memória após cinco minutos sem uso.
 
 A lista local é **provisória e somente leitura**, identificada na tela. Quantidades
-aparecem como desconhecidas. Ao tocar um item local no PDV, o ERP confirma o cadastro,
+atuais permanecem desconhecidas, mas a linha **Último saldo salvo** mostra Loja/Depósito
+e a data/hora da observação, quando consistente. Ao tocar um item local no PDV, o ERP confirma o cadastro,
 preço e saldo online, em uma consulta sem fotos, antes de adicioná-lo ao carrinho;
 a conclusão mantém todos os locks e validações existentes. Filtros que exigem
 saldo atual ou associação a lote não são inferidos localmente. Ao chegar a resposta
@@ -1505,12 +1508,13 @@ online, ela substitui os resultados locais. Nenhuma venda/baixa/impressão funci
 sem a confirmação habitual do servidor. O cache não transforma o ERP em um PDV
 inteiramente offline nem contorna a verificação de sessão ao reabrir o aplicativo.
 
-Atualização completa a cada seis horas ao usar um desses módulos; em
+Atualização completa a cada 15 minutos durante o uso visível, inclusive após
+retornar à aba ou recuperar a conexão (respeitando a espera entre tentativas); em
 **Configurações → Busca rápida neste aparelho**, é possível atualizar ou limpar.
 Busca tem prioridade e pausa/cancela a requisição de fundo sem reiniciar as páginas
 já copiadas. A cópia anterior só é trocada ao completar todas as páginas; falha de
-conexão/quota preserva a última completa. Retentativas têm espera crescente e limite;
-uma falha persistente exige ação manual. Economia de dados, página oculta ou falta de
+conexão/quota preserva a última completa. Retentativas aguardam 2, 4, 8 e no máximo
+15 minutos; falhas não encerram definitivamente a atualização automática. Economia de dados, página oculta ou falta de
 conexão adiam a preparação. A cópia é isolada pela conta/sessão e apagada ao sair;
 expiração/troca de conta descarta respostas pendentes. O navegador pode remover o
 armazenamento; nesse caso a consulta online continua disponível e o índice é refeito.
@@ -1712,3 +1716,11 @@ a vendas nem ao histórico dos produtos.
 Cobertura: `InventoryReadOnly.test.ts`, `ExchangeRateReadOnly.test.ts` e
 `ExchangeRateModal.test.ts` verificam consulta e abertura dos detalhes, bloqueio de
 operações em lote e impressão, ausência de histórico e recusa de envio direto aos handlers.
+
+### Consulta e contagem de resultados (30/11/2026)
+
+Buscas textuais contam e paginam em uma única consulta com `count() over()`,
+evita-se repetir o filtro de texto. Páginas além do fim usam contagem de fallback.
+Listagem sem busca mantém o caminho anterior. Ordenação por alteração tem desempate
+por ID; o índice local acompanha a ordenação por cadastro/alteração e categorias
+com subcategorias. A cópia não autoriza saldo, reservas ou movimentações.

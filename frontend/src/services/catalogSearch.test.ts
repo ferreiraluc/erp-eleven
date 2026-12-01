@@ -49,3 +49,17 @@ it('bounds UI results for a synthetic catalog of 50,000 products', () => {
   expect(searchCatalog(index, 'camiseta')).toHaveLength(50)
   expect(searchCatalog(index, 'X049999').map((r) => r.id)).toEqual(['49999'])
 })
+
+it('keeps category descendants, partial locations and newest sorting aligned with the server', () => {
+  const index = [row('a', 'Camiseta A', { category: 'Roupas > Camisetas', location: 'Arara 12', created_at: '2026-10-01' }),
+    row('b', 'Camiseta B', { category: 'Roupas > Camisetas', location: 'Arara 12', created_at: '2026-11-01' }),
+    row('c', 'Outro', { category: 'Roupas íntimas', location: 'Arara 12' })].map(searchable)
+  expect(searchCatalog(index, 'camiseta', { category: 'Roupas', location: 'Arara', sort_by: 'created_at' }).map(r => r.id)).toEqual(['b', 'a'])
+})
+
+it('exposes only timestamped consistent saved stock separately from live quantities', () => {
+  const value = row('a', 'Camiseta', { stock_confirmed: true, stock_loja: 2, stock_deposito: 3, current_stock: 5, snapshot_at: '2026-11-30T18:00:00Z' })
+  expect(cachedItem(value)).toMatchObject({ stock_loja: null, current_stock: null, catalog_saved_stock: { loja: 2, deposito: 3, at: value.snapshot_at } })
+  expect(cachedItem({ ...value, current_stock: 10 }).catalog_saved_stock).toBeUndefined()
+  expect(cachedItem({ ...value, snapshot_at: '' }).catalog_saved_stock).toBeUndefined()
+})

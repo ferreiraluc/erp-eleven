@@ -1,5 +1,35 @@
 import { uiText } from '@/i18n/uiText'
 
+// Work from the same decimal representation sent in JSON, including exponent
+// notation. Multiplying binary floats first can turn 3 × 3.025 into 9.074999…
+function decimal(value: number): { units: bigint; scale: number } {
+  const [coefficient, exponent = '0'] = String(value).toLowerCase().split('e')
+  const scale = (coefficient.split('.')[1]?.length || 0) - Number(exponent)
+  const units = BigInt(coefficient.replace('.', ''))
+  return scale < 0 ? { units: units * 10n ** BigInt(-scale), scale: 0 } : { units, scale }
+}
+function roundedCents(units: bigint, scale: number): number {
+  if (scale <= 2) return Number(units * 10n ** BigInt(2 - scale))
+  const divisor = 10n ** BigInt(scale - 2), absolute = units < 0n ? -units : units
+  // Decimal ROUND_HALF_UP, as used by the backend for each line.
+  return Number((absolute + divisor / 2n) / divisor) * (units < 0n ? -1 : 1)
+}
+export function moneyCents(value: number): number {
+  if (!Number.isFinite(value)) return NaN
+  const { units, scale } = decimal(value)
+  return roundedCents(units, scale)
+}
+export function lineMoneyCents(quantity: number, price: number, discount = 0): number {
+  if (![quantity, price, discount].every(Number.isFinite)) return NaN
+  const q = decimal(quantity), p = decimal(price), d = decimal(discount)
+  const scale = Math.max(q.scale + p.scale, d.scale)
+  return roundedCents(q.units * p.units * 10n ** BigInt(scale - q.scale - p.scale)
+    - d.units * 10n ** BigInt(scale - d.scale), scale)
+}
+export function sumMoney(values: number[]): number {
+  return values.reduce((sum, value) => sum + moneyCents(value), 0) / 100
+}
+
 export type PaymentCurrency = 'GS' | 'USD' | 'BRL' | 'EUR' | 'USDT'
 export const paymentMethods = [
   { value: 'cash_usd', label: 'Dinheiro U$', currency: 'USD' },
@@ -72,8 +102,9 @@ export function validPaymentAmount(amount: number, rate: number) {
 /** A "Total" amount can differ from the remaining G$ by at most half a cent of its currency. */
 export function totalPaymentRoundingDelta(remainingGs: number, amountOriginal: number, rate: number, amountGs: number): number | null {
   if (!Number.isFinite(remainingGs) || remainingGs <= 0 || !validPaymentAmount(amountOriginal, rate) || !Number.isFinite(amountGs)) return null
-  const converted = Math.round(amountOriginal * rate * 100) / 100
+  const converted = lineMoneyCents(amountOriginal, rate) / 100
   if (Math.abs(converted - amountGs) > .000001) return null
   const delta = (Math.round(amountGs * 100) - Math.round(remainingGs * 100)) / 100
-  return Math.abs(delta) <= rate * .005 + .000001 ? delta : null
+  // Conversion is itself rounded to a G$ cent by the ledger.
+  return Math.abs(delta) <= rate * .005 + .005 + .000001 ? delta : null
 }

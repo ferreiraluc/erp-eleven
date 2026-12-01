@@ -86,7 +86,8 @@ na reconexão. O catálogo é isolado pela conta e apagado ao encerrar a sessão
 
 Sem internet no primeiro login do dia, depois do vencimento, é necessário
 restabelecer a conexão para autenticar e preparar uma cópia. O site no navegador
-continua com o índice rápido anterior, sem promessa de inicialização offline.
+também renova a consulta local a cada 15 minutos durante o uso, com saldos
+por local datados, sem promessa de inicialização offline.
 O servidor local da Rede Eleven será uma etapa distinta para vendas e impressão.
 
 ### Atualização após deploy: limite atual e próximo passo
