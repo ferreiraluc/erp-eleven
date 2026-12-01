@@ -230,7 +230,7 @@ rodapé do login web. Não há publicação pública nas buscas das lojas nesta 
 A página tem recursos próprios, sem carregar o ERP ou exigir uma sessão, mas o
 aplicativo continua exigindo login e as mesmas permissões do servidor.
 
-- **Android:** APK privado definitivo **1.0.7**, com versão, tamanho e SHA-256,
+- **Android:** APK privado definitivo **1.0.8**, com versão, tamanho e SHA-256,
   assinado com chave de release estável. A identidade `com.elevenparispy.erp` é
   distinta do `.pilot`: instala separado do piloto e pede um novo login. Os dados
   continuam no ERP, sem migração ou cópia. Atualizações dessa versão devem preservar
@@ -488,3 +488,19 @@ APK: 45.956.154 bytes; SHA-256
 Assinatura v2/v3 e certificado mantidos; versão/package ID, ausência de debuggable
 e recursos Firebase conferidos. Testes/lint/build Android e compilação iOS de
 simulador passaram. Não foi realizada instalação física em aparelho da loja.
+
+
+### Android 1.0.8 — abas compactas e recuperação do câmbio
+
+O binário 1.0.8 (`versionCode=9`) inclui o botão **+** de atendimento, fechamento
+individual dentro das abas e seletor de venda/pedido/orçamento no cabeçalho do
+carrinho. O novo pagamento recupera a cotação atual quando o campo fica vazio ou
+fora da faixa de negociação de 20%, ao sair dele ou calcular/adicionar o pagamento.
+Pagamentos registrados e pedidos em recuperação permanecem preservados.
+A interface é incorporada ao APK: instalar por cima da versão anterior é necessário
+para receber esses ajustes no Android. O site recebe os ajustes pelo deploy.
+
+Origem `ef7e6a26745684150302df56963903f2553d35c5`, FCM presente, mesmo certificado
+e assinatura v2/v3 verificada. APK: 45956154 bytes; SHA-256:
+`2f6db2f35f04dfbb1087cc6063041f8c9da18f2bf915cf567938bfb98bc5f30d`. Testes/lint/build Android e build iOS de simulador
+aprovados. Instalação física da 1.0.8 na loja ainda depende do aparelho.

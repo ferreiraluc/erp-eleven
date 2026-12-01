@@ -61,13 +61,14 @@ it('fills the remaining amount in reais, permits negotiated rates and keeps mixe
   expect(root.querySelector('.pdv-total-usd')?.textContent).toContain('R$ 500')
 })
 
-it('does not add invalid rates and requires a customer for fiado; USDT starts at the USD rate', async () => {
+it('recovers an erased rate before Enter and still requires a customer for fiado; USDT starts at the USD rate', async () => {
   await method('usdt')
   expect(input('.pay-rate-input').value).toBe('6500')
   await set('.pay-amount-input','10'); await set('.pay-rate-input','0')
-  expect(button('.pay-btn-add').disabled).toBe(true)
+  expect(button('.pay-btn-add').disabled).toBe(false)
   input('.pay-amount-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); await tick()
-  expect(root.querySelector('.pay-entry')).toBeNull()
+  expect(usePdvStore().payments[0]).toMatchObject({exchange_rate:6500, amount_gs:65000})
+  expect(input('.pay-rate-input').value).toBe('6500')
   await method('fiado'); await set('.pay-amount-input','100')
   expect(button('.pay-btn-add').disabled).toBe(true)
   usePdvStore().clienteId='synthetic'; await tick()
@@ -539,4 +540,40 @@ it('resets an invalid discount draft when changing its display currency', async 
   await set('.pay-discount-currency', 'USD', 'change')
   expect(input('.pay-discount-input').value).toBe('0')
   expect(input('.pay-discount-input').getAttribute('aria-invalid')).toBe('false')
+})
+
+
+it('restores missing digits and empty drafts on blur without interrupting typing or changing recorded payments', async () => {
+  mocks.rates['G$'] = 6250; await tick()
+  await set('.pay-amount-input', '10'); button('.pay-btn-add').click(); await tick()
+  const recorded = JSON.parse(JSON.stringify(usePdvStore().draft().payments))
+  input('.pay-rate-input').dispatchEvent(new FocusEvent('focus')); await set('.pay-rate-input', '625')
+  expect(input('.pay-rate-input').value).toBe('625')
+  input('.pay-rate-input').dispatchEvent(new FocusEvent('blur')); await tick()
+  expect(input('.pay-rate-input').value).toBe('6250')
+  expect(root.querySelector('.pay-rate-restored')?.textContent).toContain('6.250')
+  await set('.pay-rate-input', ''); input('.pay-rate-input').dispatchEvent(new FocusEvent('blur')); await tick()
+  expect(input('.pay-rate-input').value).toBe('6250')
+  expect(usePdvStore().draft().payments).toEqual(recorded)
+})
+it('Total repairs a bad exchange rate before computing the amount, and normal negotiated rates survive blur', async () => {
+  await method('cash_brl'); await set('.pay-rate-input', '130')
+  button('.pay-btn-total').click(); await tick()
+  expect(input('.pay-rate-input').value).toBe('1300')
+  expect(input('.pay-amount-input').value).toBe('500')
+  await set('.pay-rate-input', '1250'); input('.pay-rate-input').dispatchEvent(new FocusEvent('blur')); await tick()
+  expect(input('.pay-rate-input').value).toBe('1250')
+  button('.pay-btn-total').click(); await tick(); expect(input('.pay-amount-input').value).toBe('520')
+})
+it('cannot recover or add a payment without a valid system quote and does not modify an uncertain sale', async () => {
+  await set('.pay-amount-input', '10'); mocks.rates['G$'] = 0; await tick()
+  await set('.pay-rate-input', '625'); input('.pay-rate-input').dispatchEvent(new FocusEvent('blur')); await tick()
+  expect(button('.pay-btn-add').disabled).toBe(true); expect(button('.pay-btn-total').disabled).toBe(true)
+  expect(usePdvStore().payments).toEqual([])
+  mocks.rates['G$'] = 6500; await tick(); await set('.pay-rate-input', '625')
+  usePdvStore().checkoutUncertain = true
+  input('.pay-rate-input').dispatchEvent(new FocusEvent('blur')); await tick()
+  expect(input('.pay-rate-input').value).toBe('625')
+  input('.pay-amount-input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); await tick()
+  expect(usePdvStore().payments).toEqual([])
 })
