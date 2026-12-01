@@ -382,6 +382,7 @@
               </div>
             </div>
           </div><!-- /item-row-main -->
+          <SavedStockHint :item="entry.item" />
 
           <!-- Expanded detail section -->
           <div v-if="expandedCardIds.includes(entry.item.id)" class="item-extra" @click.stop>
@@ -615,6 +616,7 @@ import type { ReceivingCandidate, ReceivingLot } from '@/services/inventoryRecei
 import { useInventoryStore } from '@/stores/inventory'
 import { useAuthStore } from '@/stores/auth'
 import { prepareCatalogIndex, searchDeviceCatalog } from '@/services/catalogIndex'
+import SavedStockHint from '@/components/inventory/SavedStockHint.vue'
 import ProductThumbnail from '@/components/inventory/ProductThumbnail.vue'
 import InventoryStockBalances from '@/components/inventory/InventoryStockBalances.vue'
 import { type RelatedProductCursor } from '@/services/api'
@@ -1442,7 +1444,9 @@ watch(searchQuery, (val) => {
   }, 300)
 })
 
-watch(() => JSON.stringify(inventoryStore.filters), () => {void searchLocalProducts(searchQuery.value)})
+// The input already searches locally; updating its debounced server value must
+// not clear/repeat that preview. Other filters still trigger a fresh lookup.
+watch(() => JSON.stringify({ ...inventoryStore.filters, search: undefined }), () => {void searchLocalProducts(searchQuery.value)})
 
 function clearSearch() {
   if (searchTimer) { clearTimeout(searchTimer); searchTimer = null }

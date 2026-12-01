@@ -22,7 +22,7 @@ export type CatalogRow = Pick<
   | 'created_at'
   | 'updated_at'
   | 'description'
->
+> & { snapshot_at?: string; stock_confirmed?: boolean; stock_loja?: number | null; stock_deposito?: number | null; current_stock?: number | null }
 export type CatalogFilters = Record<string, string | boolean | undefined>
 const compact = (value: string) => value.replace(/[-_./\s]/g, '')
 const key = (value: string) =>
@@ -100,14 +100,15 @@ export function searchCatalog(
     if (
       filters.category === '__uncategorized__'
         ? !!r.category?.trim()
-        : filters.category && key(r.category || '') !== key(String(filters.category))
+        : filters.category && key(r.category || '') !== key(String(filters.category)) &&
+          !key(r.category || '').startsWith(key(String(filters.category)) + ' > ')
     )
       continue
     if (filters.brand && key(r.brand || '') !== key(String(filters.brand))) continue
     if (filters.color && colorKey(r.color || '') !== colorKey(String(filters.color))) continue
     if (filters.size && canonicalSize(r.size || '') !== canonicalSize(String(filters.size)))
       continue
-    if (filters.location && key(r.location || '') !== key(String(filters.location))) continue
+    if (filters.location && !key(r.location || '').includes(key(String(filters.location)))) continue
     let rank = 0
     if (exactQr) {
       if (r.inventory_code?.toUpperCase() !== query.trim().toUpperCase()) continue
@@ -147,17 +148,23 @@ export function searchCatalog(
     }
     matches.push({ entry, rank })
   }
+  const dateSort = filters.sort_by === 'created_at' || filters.sort_by === 'updated_at'
+    ? filters.sort_by : !query && filters.sort_by === undefined ? 'created_at' : null
   matches.sort(
     (a, b) =>
-      a.rank - b.rank ||
-      (query
-        ? a.entry.row.name.localeCompare(b.entry.row.name)
-        : b.entry.row.created_at.localeCompare(a.entry.row.created_at)) ||
-      a.entry.row.id.localeCompare(b.entry.row.id),
+      (dateSort ? String(b.entry.row[dateSort] || '').localeCompare(String(a.entry.row[dateSort] || ''))
+        : a.rank - b.rank || a.entry.row.name.localeCompare(b.entry.row.name) ||
+          String(a.entry.row.color || '').localeCompare(String(b.entry.row.color || '')) ||
+          String(a.entry.row.size || '').localeCompare(String(b.entry.row.size || ''))) ||
+      (dateSort ? b.entry.row.id.localeCompare(a.entry.row.id) : a.entry.row.id.localeCompare(b.entry.row.id)),
   )
   return matches.slice(0, limit).map(({ entry }) => entry.row)
 }
 export function cachedItem(row: CatalogRow): InventoryItem {
+  const saved = row.stock_confirmed === true && !!row.snapshot_at && Number.isFinite(Date.parse(row.snapshot_at)) &&
+    Number.isInteger(row.stock_loja) && Number.isInteger(row.stock_deposito) &&
+    row.current_stock === row.stock_loja! + row.stock_deposito!
+      ? { loja: row.stock_loja!, deposito: row.stock_deposito!, at: row.snapshot_at } : undefined
   return {
     ...row,
     unit: 'un',
@@ -169,6 +176,12 @@ export function cachedItem(row: CatalogRow): InventoryItem {
     current_stock: null,
     stock_loja: null,
     stock_deposito: null,
+    reserved_loja: 0,
+    reserved_deposito: 0,
+    available_loja: null,
+    available_deposito: null,
+    available_stock: null,
+    catalog_saved_stock: saved,
     image_data: null,
     alert_level: 'unknown',
     catalog_cached: true,

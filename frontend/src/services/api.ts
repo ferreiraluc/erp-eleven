@@ -586,6 +586,8 @@ export const clientesAPI = {
 export interface InventoryItem {
   /** Read-only device index: balances must be confirmed online before adding. */
   catalog_cached?: boolean
+  /** Last saved physical quantities, never authoritative availability. */
+  catalog_saved_stock?: { loja: number; deposito: number; at: string }
   id: string
   name: string
   description?: string

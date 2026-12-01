@@ -310,13 +310,16 @@ describe('rounding a payment filled with Total', () => {
     expect(pdv.total).toBe(2571450)
   })
 
-  it('can lower a two-unit line exactly and leaves an unrepresentable positive cent visible', () => {
+  it('settles multi-unit rounding using the line discount for the residual cent', () => {
     login('Lucas'); const pdv = usePdvStore()
     pdv.addItem({ ...item, quantity: 2, unit_price_gs: 50, original_price: 50 })
     expect(pdv.roundCartTotalToPayment({ amount_original: .03, exchange_rate: 3000, amount_gs: 90 }, 0)).toMatchObject({ priorPrice: 50, adjustedPrice: 45 })
     expect(pdv.cart[0].unit_price_gs).toBe(45)
     pdv.updateItemPrice(pdv.cart[0].id, 50)
-    expect(pdv.roundCartTotalToPayment({ amount_original: 1, exchange_rate: 100.01, amount_gs: 100.01 }, 0)).toBeNull()
+    const adjustment = pdv.roundCartTotalToPayment({ amount_original: 1, exchange_rate: 100.01, amount_gs: 100.01 }, 0)
+    expect(adjustment).toMatchObject({ adjustedPrice: 50.01, adjustedDiscount: .01 })
+    expect(pdv.total).toBe(100.01)
+    expect(pdv.undoCartTotalRounding(adjustment!)).toBe(true)
     expect(pdv.total).toBe(100)
   })
 

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { PdvCartError, stockAt, validateLocation, validateQuantity, type CatalogStockSnapshot } from '@/services/pdvCart'
-import { totalPaymentRoundingDelta } from '@/services/pdvPayments'
+import { moneyCents, lineMoneyCents, sumMoney, totalPaymentRoundingDelta } from '@/services/pdvPayments'
 import { pdvAPI, type PdvSaleCreate, type PdvSaleResponse, type PdvClienteResponse } from '@/services/api'
 
 export interface CartItem {
@@ -73,12 +73,12 @@ export const usePdvStore = defineStore('pdv', () => {
 
   // Computed
   const subtotal = computed(() =>
-    cart.value.reduce((s, i) => s + i.quantity * i.unit_price_gs - i.discount_gs, 0)
+    cart.value.reduce((sum, i) => sum + lineMoneyCents(i.quantity, i.unit_price_gs, i.discount_gs), 0) / 100
   )
-  const total = computed(() => Math.max(0, subtotal.value - discountGs.value))
-  const totalPaid = computed(() => payments.value.reduce((s, p) => s + p.amount_gs, 0))
-  const troco = computed(() => Math.max(0, totalPaid.value - total.value))
-  const remaining = computed(() => Math.max(0, total.value - totalPaid.value))
+  const total = computed(() => Math.max(0, moneyCents(subtotal.value) - moneyCents(discountGs.value)) / 100)
+  const totalPaid = computed(() => sumMoney(payments.value.map(p => p.amount_gs)))
+  const troco = computed(() => Math.max(0, moneyCents(totalPaid.value) - moneyCents(total.value)) / 100)
+  const remaining = computed(() => Math.max(0, moneyCents(total.value) - moneyCents(totalPaid.value)) / 100)
   const cartCount = computed(() => cart.value.reduce((s, i) => s + i.quantity, 0))
 
   function ensureEditable() {
@@ -189,7 +189,8 @@ export const usePdvStore = defineStore('pdv', () => {
     if (delta === null || delta === 0) return null
     const targetCents = Math.round((paidBeforeGs + payment.amount_gs) * 100)
     const totalWith = (item: CartItem, price: number, discount: number) =>
-      Math.round((subtotal.value - item.quantity * item.unit_price_gs + item.discount_gs + item.quantity * price - discount - discountGs.value) * 100)
+      moneyCents(subtotal.value) - lineMoneyCents(item.quantity, item.unit_price_gs, item.discount_gs)
+        + lineMoneyCents(item.quantity, price, discount) - moneyCents(discountGs.value)
     const apply = (item: CartItem, price: number, discount: number): CartRoundingSnapshot => {
       const priorPrice = item.unit_price_gs, priorDiscount = item.discount_gs
       item.unit_price_gs = price
@@ -217,6 +218,19 @@ export const usePdvStore = defineStore('pdv', () => {
       if (discount >= 0 && discount <= item.quantity * item.unit_price_gs && totalWith(item, item.unit_price_gs, discount) === targetCents) {
         return apply(item, item.unit_price_gs, discount)
       }
+    }
+    // With several units a unit-price cent can exceed the target. Keep that
+    // residual in the existing line discount, so its NET value is exact.
+    // This remains bounded by the currency-rounding check above, never a
+    // blanket tolerance for an underpaid sale; the snapshot restores both.
+    for (const item of lines) {
+      if (!Number.isFinite(item.quantity) || item.quantity <= 0) continue
+      const price = Math.ceil((item.unit_price_gs + delta / item.quantity) * 100) / 100
+      if (price < 0 || price > 9999999999999.99) continue
+      const excess = totalWith(item, price, item.discount_gs) - targetCents
+      const discount = (moneyCents(item.discount_gs) + excess) / 100
+      if (discount >= 0 && discount <= item.quantity * price && totalWith(item, price, discount) === targetCents)
+        return apply(item, price, discount)
     }
     return null
   }

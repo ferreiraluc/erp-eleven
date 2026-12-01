@@ -4,6 +4,8 @@ import api from './api'
 import { cachedItem, type CatalogFilters, type CatalogRow } from './catalogSearch'
 import { storedToken, tokenIsCurrent } from './sessionStorage'
 import { prepareOfflineCatalog, searchOfflineCatalog } from './offlineCatalog'
+import { normalizeOfflineItem } from './offlineCatalogSearch'
+const REFRESH_INTERVAL = 15 * 60 * 1000
 export const catalogCacheState = reactive({
   supported: typeof Worker !== 'undefined' && typeof indexedDB !== 'undefined',
   loading: false,
@@ -18,7 +20,7 @@ let worker: Worker | undefined,
   sequence = 0,
   epoch = 0,
   busyUntil = 0
-type IndexPage = { items: CatalogRow[]; next_cursor: string | null }
+type IndexPage = { items: CatalogRow[]; next_cursor: string | null; owner_id: string }
 const hidden = () => document.visibilityState === 'hidden'
 let ready: Promise<unknown> | undefined,
   syncController: AbortController | undefined,
@@ -77,6 +79,15 @@ function scheduleSync(delay = 5000) {
     void refreshCatalogIndex()
   }, delay)
 }
+function resumed() {
+  if (!current() || hidden() || !navigator.onLine || syncing) return
+  // The worker may have been released while idle. Reopen the persisted copy
+  // before checking freshness; never erase it on a reconnect failure.
+  void prepareCatalogIndex(ownerId)
+}
+window.addEventListener('online', resumed)
+window.addEventListener('focus', resumed)
+document.addEventListener('visibilitychange', resumed)
 export async function prepareCatalogIndex(userId?: string) {
   const token = storedToken()
   if (Capacitor.isNativePlatform()) {
@@ -134,8 +145,8 @@ export async function prepareCatalogIndex(userId?: string) {
     await ready
     if (preparingEpoch !== epoch || !current()) return
     releaseWhenIdle()
-    if (Date.now() - catalogCacheState.syncedAt > 6 * 60 * 60 * 1000 && !syncing && failures < 3)
-      scheduleSync(Math.max(5000, nextAttempt - Date.now()))
+    if (!syncing)
+      scheduleSync(Math.max(5000, nextAttempt - Date.now(), REFRESH_INTERVAL - (Date.now() - catalogCacheState.syncedAt)))
   } catch {
     if (preparingEpoch === epoch) {
       catalogCacheState.error = true
@@ -148,6 +159,8 @@ export async function refreshCatalogIndex(manual = false) {
     failures = 0
     nextAttempt = 0
   }
+  if (syncing || !current()) return
+  if (!worker) await prepareCatalogIndex(ownerId)
   if (syncing || !current() || !worker) return
   const mine = epoch,
     token = ownerToken
@@ -174,13 +187,14 @@ export async function refreshCatalogIndex(manual = false) {
         if (!navigator.onLine || hidden()) throw new Error('connection')
         syncController = new AbortController()
         try {
-          const response = await api.get<IndexPage>('/api/inventory/search-index', {
+          const response = await api.get<IndexPage>('/api/inventory/offline-catalog', {
             params: { after_id: after || undefined, limit: 500 },
             signal: syncController.signal,
             timeout: 12000,
             headers: { Authorization: `Bearer ${token}` },
           })
-          page = response.data
+          if (response.data.owner_id !== ownerId) throw new Error('owner')
+          page = { ...response.data, items: response.data.items.map(normalizeOfflineItem) as CatalogRow[] }
         } catch (error) {
           if (!syncController.signal.aborted) throw error
         }
@@ -195,13 +209,16 @@ export async function refreshCatalogIndex(manual = false) {
     const meta = await rpc('finish')
     failures = 0
     nextAttempt = 0
-    if (current() && mine === epoch) Object.assign(catalogCacheState, meta)
+    if (current() && mine === epoch) {
+      Object.assign(catalogCacheState, meta)
+      scheduleSync(REFRESH_INTERVAL)
+    }
   } catch {
     if (mine === epoch && current()) {
       catalogCacheState.error = true
-      failures++
-      nextAttempt = Date.now() + 60000 * 2 ** failures
-      if (failures < 3) scheduleSync(nextAttempt - Date.now())
+      failures = Math.min(failures + 1, 4)
+      nextAttempt = Date.now() + Math.min(REFRESH_INTERVAL, 60000 * 2 ** failures)
+      scheduleSync(nextAttempt - Date.now())
     }
   } finally {
     if (mine === epoch) {
@@ -216,7 +233,7 @@ export async function searchDeviceCatalog(query: string, filters: CatalogFilters
     try {
       const result = await searchOfflineCatalog(query, filters, { limit: 50 })
       // Existing online PDV/stock flows remain provisional and revalidate before
-      // acting; only the dedicated read-only screen displays saved quantities.
+      // acting. Historical quantities are displayed separately, with their date.
       return result.items.map(row => cachedItem(row as CatalogRow))
     } catch { return [] }
   }

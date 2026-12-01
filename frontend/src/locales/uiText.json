@@ -4449,15 +4449,20 @@
     "es": "Total a cobrar",
     "en": "Total to charge"
   },
+  "Último saldo salvo": {
+    "pt": "Último saldo salvo",
+    "es": "Último stock guardado",
+    "en": "Last saved stock"
+  },
   "Busca rápida neste aparelho": {
     "pt": "Busca rápida neste aparelho",
     "es": "Búsqueda rápida en este dispositivo",
     "en": "Fast search on this device"
   },
-  "Índice local de produtos para agilizar as consultas no estoque e no PDV. Fotos e saldos não são armazenados; vendas continuam confirmadas no servidor.": {
-    "pt": "Índice local de produtos para agilizar as consultas no estoque e no PDV. Fotos e saldos não são armazenados; vendas continuam confirmadas no servidor.",
-    "es": "Índice local de productos para agilizar las consultas de inventario y PDV. No se guardan fotos ni saldos; las ventas se confirman en el servidor.",
-    "en": "Local product index for faster inventory and POS lookups. Photos and balances are not stored; sales remain confirmed on the server."
+  "Consulta rápida com o último saldo salvo por local e sua data. Atualização automática durante o uso; vendas e alterações são confirmadas online.": {
+    "pt": "Consulta rápida com o último saldo salvo por local e sua data. Atualização automática durante o uso; vendas e alterações são confirmadas online.",
+    "es": "Consulta rápida con el último stock guardado por ubicación y su fecha. Actualización automática durante el uso; ventas y cambios se confirman en línea.",
+    "en": "Fast lookup with the last saved stock by location and its date. Automatically refreshed during use; sales and changes are confirmed online."
   },
   "Este navegador não oferece armazenamento local para a busca.": {
     "pt": "Este navegador não oferece armazenamento local para a busca.",

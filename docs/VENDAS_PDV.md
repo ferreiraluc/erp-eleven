@@ -249,7 +249,10 @@ ou criado pelo fluxo de associação. Se a seleção falhar depois do cadastro, 
 
 A aba Produtos começa com os **8 produtos ativos mais recentes por criação**.
 Busca retorna até 20 resultados, cancela a consulta anterior e descarta respostas
-atrasadas. Usa listagem sem imagens originais e a fila/cache de miniaturas sob demanda.
+atrasadas. A prévia local começa ao digitar, antes dos 280 ms de espera da
+consulta online. Uma resposta local atrasada não substitui uma confirmação
+online nem outra pesquisa. Exibe o último saldo salvo por local com data/hora,
+sem tratá-lo como disponibilidade atual. Usa listagem sem imagens originais e a fila/cache de miniaturas sob demanda.
 Adicionar um produto mantém a aba **Produtos**, o texto buscado e os resultados;
 o aviso e o contador do carrinho confirmam a inclusão. Itens avulsos também
 mantêm a aba atual. Abrir o carrinho é uma ação explícita do operador.
@@ -614,3 +617,14 @@ mesmo quando o saldo ainda fica negativo. O opt-in não altera reservas, pedidos
 condicionais ou edição de vendas existentes. Resultado de checkout incerto mantém
 a proteção existente contra reenvio automático; não há promessa de impressão física
 nem de idempotência nova para checkout comum.
+
+### Precisão do fechamento em moeda estrangeira (30/11/2026)
+
+Subtotal e pagamentos somam centavos inteiros; cada linha usa a mesma aritmética
+decimal e arredondamento `ROUND_HALF_UP` do servidor, inclusive avulsos fracionários.
+Ao usar **Total**, o resíduo de conversão (até meio centavo da moeda mais meio
+centavo do livro em G$) pode ser distribuído entre preço unitário e desconto da
+linha para que várias unidades fechem exatamente. Remover esse pagamento restaura
+o ajuste se a linha não foi modificada depois. Valores digitados fora desse limite
+continuam exigindo pagamento/desconto explícito. MaquinaThais conserva BRL e não
+recebe a taxa opcional dos cartões PY. Não foram ampliadas tolerâncias no backend.

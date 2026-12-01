@@ -413,3 +413,44 @@ Referências operacionais: [health checks](https://render.com/docs/health-checks
 [deploy após CI](https://render.com/docs/deploys#integrating-with-ci),
 [rede do PostgreSQL](https://render.com/docs/postgresql-creating-connecting#restricting-external-access)
 e [recuperação](https://render.com/docs/postgresql-backups).
+
+
+### Diagnóstico de consultas e fechamento — 30/11/2026
+
+Leitura de métricas/logs do Render, sem consultas de teste no banco de produção.
+Janela: 29/11 21:39–30/11 21:39 (Brasília), agregação de cinco minutos. A API
+atual tem 1 CPU/2 GiB: média de CPU 3,14%, pico de bucket 7,06%, RAM média 663 MiB
+(pico 701 MiB). PostgreSQL: 256 MiB, pico observado 195 MiB (76%), 5–7 conexões.
+Esses agregados não capturam todo pico instantâneo. Não há evidência de saturação
+contínua da CPU que justifique aumentar o plano nesta intervenção.
+
+Na amostra das últimas 100 entradas de `/items`, consultas variaram de dezenas
+de milissegundos a 13,07 s. Não é p95 global nem medição da rede da loja. A janela
+contém 12 respostas 500 e duas 502; erros `TimeoutError` próximos de três segundos
+aparecem em consultas e filas. A origem exata do timeout ainda precisa de
+instrumentação; o log de falha agora registra o módulo da exceção (`source`),
+distinguindo espera de pool SQLAlchemy de timeout de rede/async, sem valores de
+SQL ou dados pessoais. A origem não foi atribuída definitivamente ao Wi-Fi nem ao banco, e esta
+correção não afirma eliminá-los.
+
+Comparação isolada PostgreSQL 17, 50.000 produtos sintéticos, mesmos filtros e
+resultados, mediana de quatro execuções por variante (sem rede da loja):
+
+| Busca | Contagem + página separadas | Contagem na consulta da página |
+| --- | ---: | ---: |
+| camiseta | 749,50 ms | 518,47 ms |
+| Y 26 | 1.096,06 ms | 953,97 ms |
+| placa boss | 2.108,33 ms | 1.307,93 ms |
+| BENCH-12345 (SKU sintético) | 2.032,03 ms | 1.016,55 ms |
+
+O ganho observado de 13–50% se limita a esses casos. Sem migração nova: a consulta
+textual evita a avaliação duplicada; o catálogo sem texto mantém o caminho anterior.
+A interface inicia a prévia local ao digitar, renova a cópia durante o uso e
+separa saldo salvo com data do saldo atual confirmado. Isso reduz dependência da
+rede na consulta, mas vendas/estoque continuam validados no servidor.
+
+Auditoria UI estrutural cobre seletores, ciclo dos modais, nomes acessíveis de
+ícones e ações de formulários. Não equivale a teste visual de todas as telas em
+aparelhos físicos. Lint global tem pendências preexistentes; sem reformatação global.
+Auditoria npm em 30/11 retornou zero vulnerabilidades; a antiga GHSA-fc5q-39xc-vjpf
+foi retirada pelo mantenedor, sem necessidade de ampliar sua exceção temporária.
