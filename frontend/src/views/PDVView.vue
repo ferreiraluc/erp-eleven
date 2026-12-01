@@ -141,9 +141,16 @@
 
         <!-- Fixed header -->
         <div class="pdv-cart-header">
-          <span class="pdv-cart-title">{{ $tr("Carrinho") }}</span>
-          <span class="pdv-cart-count">{{ pdv.cartCount }} {{ $tr("item") }}{{ pdv.cartCount !== 1 ? 's' : '' }}</span>
-          <button v-if="pdv.cart.length" class="pdv-cart-clear erp-button erp-button--danger erp-button--icon" :aria-label="uiText('Limpar carrinho')" :disabled="customerBusy" @click="confirmClear">🗑</button>
+          <div class="pdv-cart-heading">
+            <span class="pdv-cart-title">{{ $tr("Carrinho") }}</span>
+            <span class="pdv-cart-count">{{ pdv.cartCount }} {{ $tr("item") }}{{ pdv.cartCount !== 1 ? 's' : '' }}</span>
+          </div>
+          <ErpSelect v-model="pdv.mode" class="pdv-mode-select" compact :display-label="uiText(pdv.mode === 'quote' ? 'Orçamento' : pdv.mode === 'reserved' ? 'Pedido' : 'Venda no PDV')" :label="uiText('Tipo do atendimento')" :disabled="pdv.checkoutUncertain">
+            <option v-if="!pdv.order" value="sale">{{ uiText('Venda no PDV') }}</option>
+            <option v-if="pdv.order?.commerce_status !== 'reserved'" value="quote">{{ uiText('Orçamento · sem reserva') }}</option>
+            <option value="reserved">{{ uiText('Pedido · reservar peças') }}</option>
+          </ErpSelect>
+          <button class="pdv-cart-clear erp-button erp-button--danger erp-button--icon" :aria-label="uiText('Limpar carrinho')" :disabled="customerBusy || !pdv.cart.length" @click="confirmClear">🗑</button>
         </div>
 
         <!-- Scrollable body -->
@@ -154,12 +161,7 @@
             :required="pdv.mode === 'reserved'"
             :disabled="pdv.loading || pdv.checkoutUncertain || !!pdv.order?.paid_gs" @busy="customerBusy = $event" />
 
-          <div class="pdv-order-mode">
-            <ErpSelect v-model="pdv.mode" :label="uiText('Tipo do atendimento')" :disabled="pdv.checkoutUncertain">
-              <option v-if="!pdv.order" value="sale">{{ uiText('Venda no PDV') }}</option>
-              <option v-if="pdv.order?.commerce_status !== 'reserved'" value="quote">{{ uiText('Orçamento · sem reserva') }}</option>
-              <option value="reserved">{{ uiText('Pedido · reservar peças') }}</option>
-            </ErpSelect>
+          <div v-if="pdv.mode !== 'sale' || pdv.order" class="pdv-order-mode">
             <small v-if="pdv.mode === 'quote'">{{ uiText('Salve e baixe o orçamento sem pagamento e sem reservar estoque.') }}</small>
             <small v-else-if="pdv.mode === 'reserved'">{{ uiText('As peças serão reservadas ao salvar. Você pode receber um sinal e concluir a venda depois.') }}</small>
             <button v-if="pdv.order" type="button" class="erp-button erp-button--ghost erp-button--sm" @click="showOrderDetails = true">{{ pdv.order.numero_pedido }} · {{ uiText('PDF e detalhes salvos') }}</button>
@@ -275,7 +277,7 @@
                     @update:model-value="totalIntent = null"
                     class="pay-amount-input" @keydown.enter="addPayment" />
                 </div>
-                <button class="pay-btn-total erp-button erp-button--secondary erp-button--sm" style="--button-bg: #f5f3ff; --button-fg: #6d28d9; --button-border: #ddd6fe; --button-hover: #ede9fe" :disabled="!validRate" @click="fillTotal" :title='$tr("Preencher valor restante")'>{{ $tr("Total") }}</button>
+                <button class="pay-btn-total erp-button erp-button--secondary erp-button--sm" style="--button-bg: #f5f3ff; --button-fg: #6d28d9; --button-border: #ddd6fe; --button-hover: #ede9fe" :disabled="!recoverableRate" @click="fillTotal" :title='$tr("Preencher valor restante")'>{{ $tr("Total") }}</button>
                 <input v-if="showReference" v-model="newReference" type="text" class="pay-ref-input" :placeholder="referencePlaceholder" />
                 <button class="pay-btn-add erp-button erp-button--primary erp-button--sm" @click="addPayment" :disabled="!canAddPayment">{{ $tr("+ Add") }}</button>
               </div>
@@ -291,12 +293,13 @@
               </div>
               <div v-if="newCurrency !== 'GS'" class="pay-rate-row">
                 <span>{{ $tr("Taxa:") }}</span>
-                <DecimalInput v-model="newRate" class="pay-rate-input" :aria-label="uiText('Câmbio para G$')" @update:model-value="totalIntent = null" />
+                <DecimalInput v-model="newRate" class="pay-rate-input" :aria-label="uiText('Câmbio para G$')" @update:model-value="totalIntent = null; rateRestored = false" @blur="restorePaymentRate" />
                 <span>G$ / {{ currencySymbol }}</span>
                 <span class="pay-converted" aria-live="polite">= {{ fmtGs(Number(newAmount) * Number(newRate)) }}</span>
               </div>
             </div>
             <p v-if="!validRate" class="pay-validation" role="alert">{{ uiText('Informe um câmbio válido para este pagamento.') }}</p>
+            <p v-if="rateRestored" class="pay-rate-restored" role="status">{{ uiText('Câmbio restaurado para a cotação do sistema') }}: {{ fmtNum(Number(newRate)) }} G$ / {{ currencySymbol }}</p>
             <p v-if="newMethod === 'fiado' && !pdv.clienteId" class="pay-validation" role="status">{{ uiText('Selecione o cliente para lançar fiado.') }}</p>
             <p v-if="invalidNoncashChange" class="pay-validation" role="alert">{{ uiText('O valor acima do total precisa estar em dinheiro para gerar troco. Confira os pagamentos.') }}</p>
 
@@ -377,6 +380,7 @@ import ErpLoadingState from '@/components/ui/ErpLoadingState.vue'
 import ErpSelect from '@/components/ui/ErpSelect.vue'
 import ExchangeRateModal from '@/components/currency/ExchangeRateModal.vue'
 import DecimalInput from '@/components/forms/DecimalInput.vue'
+import { recoverPaymentRate } from '@/services/pdvRateRecovery'
 import ProductThumbnail from '@/components/inventory/ProductThumbnail.vue'
 import ModuleHeader from '@/components/ModuleHeader.vue'
 import { uiText, uiLocale, uiNumber } from '@/i18n/uiText'
@@ -469,6 +473,7 @@ const newMethod = ref(typeof pdv.uiDraft.newMethod === 'string' ? pdv.uiDraft.ne
 const newCurrency = computed(() => paymentCurrency(newMethod.value) || 'USD')
 const newAmount = ref<number | null>(typeof pdv.uiDraft.newAmount === 'number' ? pdv.uiDraft.newAmount : null)
 const newRate = ref<number | null>(typeof pdv.uiDraft.newRate === 'number' ? pdv.uiDraft.newRate : 0)
+const rateRestored = ref(false)
 const newReference = ref(typeof pdv.uiDraft.newReference === 'string' ? pdv.uiDraft.newReference : '')
 const cardFeeEnabled = ref(pdv.uiDraft.cardFeeEnabled !== false)
 const amountInput = ref<InstanceType<typeof DecimalInput>>()
@@ -520,6 +525,7 @@ const defaultRate = (currency: string) => paymentRate(currency, currencyStore.ex
 const methodLabel = paymentLabel
 
 watch(newMethod, () => {
+  rateRestored.value = false
   totalIntent.value = null
   newRate.value = defaultRate(newCurrency.value)
   newAmount.value = null
@@ -566,8 +572,19 @@ const cardPreview = computed(() => {
 })
 const showReference = computed(() => !newMethod.value.startsWith('cash_') && newMethod.value !== 'fiado')
 const referencePlaceholder = computed(() => newMethod.value.startsWith('card_') ? uiText('Últimos 4 dígitos') : uiText('Referência'))
-const validRate = computed(() => Number.isFinite(newRate.value) && Number(newRate.value) > 0 && Number(newRate.value) <= 999999999)
-const canAddPayment = computed(() => validPaymentAmount(Number(newAmount.value), Number(newRate.value)) && (!cardSelected.value || !cardFeeEnabled.value || Number.isInteger(newAmount.value)) && (newMethod.value !== 'fiado' || !!pdv.clienteId))
+const recoverableRate = computed(() => ratesReady.value ? recoverPaymentRate(newRate.value, defaultRate(newCurrency.value)) : null)
+const validRate = computed(() => recoverableRate.value !== null && newRate.value === recoverableRate.value)
+const canAddPayment = computed(() => recoverableRate.value !== null && validPaymentAmount(Number(newAmount.value), recoverableRate.value) && (!cardSelected.value || !cardFeeEnabled.value || Number.isInteger(newAmount.value)) && (newMethod.value !== 'fiado' || !!pdv.clienteId))
+
+function restorePaymentRate() {
+  if (pdv.loading || pdv.checkoutUncertain || pdv.pendingOrder || recoverableRate.value === null) return false
+  if (newRate.value !== recoverableRate.value) {
+    newRate.value = recoverableRate.value
+    totalIntent.value = null
+    rateRestored.value = true
+  }
+  return true
+}
 
 const payTotalPaid = computed(() => sumMoney([pdv.order?.paid_gs || 0, ...localPayments.value.map(p => p.amount_gs)]))
 const payRemaining = computed(() => Math.max(0, moneyCents(pdv.total) - moneyCents(payTotalPaid.value)) / 100)
@@ -589,14 +606,14 @@ const remainingInCurrency = computed(() =>
 const canConfirmPayment = computed(() => !invalidDiscount.value && !customerBusy.value && !barcodePending.value && !invalidNoncashChange.value && payTotalPaid.value >= pdv.total && (localPayments.value.length > 0 || !!pdv.order?.paid_gs) && (!localPayments.value.some(p => p.method === 'fiado') || pdv.mode === 'sale' && !!pdv.clienteId))
 
 function fillTotal() {
-  if (!validRate.value) return
+  if (!restorePaymentRate()) return
   const rounded = cardSelected.value ? cardTerminalTotal.value : remainingInCurrency.value > 0 ? Math.max(0.01, Math.round(remainingInCurrency.value * 100) / 100) : 0
   newAmount.value = rounded
   totalIntent.value = { method: newMethod.value, amount: rounded, rate: Number(newRate.value), total: pdv.total, paid: payTotalPaid.value }
 }
 
 function addPayment() {
-  if (!canAddPayment.value) return
+  if (!restorePaymentRate() || !canAddPayment.value) return
   const rate = newCurrency.value === 'GS' ? 1 : Math.round(Number(newRate.value) * 1e6) / 1e6
   const amountGs = lineMoneyCents(Number(newAmount.value), rate) / 100
   const payment: CartPayment = {
@@ -1011,7 +1028,8 @@ onMounted(() => {
   void currencyStore.loadCurrentRates()
   void doSearch()
   // Read the shared rates; network completion updates the reactive defaults.
-  if (!newRate.value) newRate.value = defaultRate(newCurrency.value)
+  if (typeof pdv.uiDraft.newRate !== 'number') newRate.value = defaultRate(newCurrency.value)
+  else restorePaymentRate()
   const ids = [...new Set(pdv.cart.map(line => line.item_id).filter((id): id is string => !!id))]
   if (ids.length && !pdv.pendingOrder && !pdv.checkoutUncertain) {
     pdv.forgetStock()
@@ -1124,7 +1142,11 @@ kbd { background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 0.25rem; pa
 .pdv-panel-cart { display: flex; flex-direction: column; overflow: hidden; background: white; }
 .pdv-cart-header { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 0.875rem; border-bottom: 2px solid #f3f4f6; flex-shrink: 0; }
 .pdv-cart-title { font-size: 0.95rem; font-weight: 700; color: #111827; }
-.pdv-cart-count { font-size: 0.75rem; color: #9ca3af; flex: 1; }
+.pdv-cart-heading { display: flex; flex-direction: column; flex-shrink: 0; gap: 2px; }
+.pdv-cart-count { font-size: 0.75rem; color: #9ca3af; }
+.pdv-mode-select { flex: 1; min-width: 0; max-width: 180px; margin-inline: auto; }
+.pdv-mode-select :deep(.erp-dropdown__value) { font-size: .8rem; }
+.pay-rate-restored { margin: 6px 12px; font-size: .72rem; color: #475569; }
 .pdv-cart-clear { background: none; border: none; cursor: pointer; color: #dc2626; font-size: 1rem; padding: 0.2rem; }
 
 /* Scrollable body */

@@ -488,3 +488,14 @@ APK: 45.956.154 bytes; SHA-256
 Assinatura v2/v3 e certificado mantidos; versão/package ID, ausência de debuggable
 e recursos Firebase conferidos. Testes/lint/build Android e compilação iOS de
 simulador passaram. Não foi realizada instalação física em aparelho da loja.
+
+
+### Android 1.0.8 — abas compactas e recuperação do câmbio
+
+O binário 1.0.8 (`versionCode=9`) inclui o botão **+** de atendimento, fechamento
+individual dentro das abas e seletor de venda/pedido/orçamento no cabeçalho do
+carrinho. O novo pagamento recupera a cotação atual quando o campo fica vazio ou
+fora da faixa de negociação de 20%, ao sair dele ou calcular/adicionar o pagamento.
+Pagamentos registrados e pedidos em recuperação permanecem preservados.
+A interface é incorporada ao APK: instalar por cima da versão anterior é necessário
+para receber esses ajustes no Android. O site recebe os ajustes pelo deploy.

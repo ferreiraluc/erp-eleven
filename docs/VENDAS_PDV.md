@@ -2,7 +2,9 @@
 
 ## Atendimentos, orçamentos e pedidos no mesmo PDV
 
-O botão **+ Atendimento** abre outro carrinho independente (até 12 por aparelho).
+O botão **+**, identificado como **Novo atendimento** para acessibilidade, abre outro
+carrinho independente (até 12 por aparelho). Cada balão tem seu próprio **×**,
+inclusive para fechar um atendimento em segundo plano sem trocar o carrinho ativo.
 As abas mostram o cliente e a quantidade; alternar preserva produtos, desconto,
 cliente, pagamentos digitados e o formulário em andamento. Fechar uma aba com
 itens pede confirmação; operações sem resposta confirmada não podem ser fechadas.
@@ -16,7 +18,9 @@ continua valendo. Não é sincronização entre aparelhos nem venda offline: use
 **Salvar orçamento / pedido** para guardar o trabalho no servidor. Falha no
 armazenamento local exibe um aviso; nesse caso não feche o app antes de salvar.
 
-No seletor **Tipo do atendimento**:
+O seletor **Tipo do atendimento** fica entre o título/contador do carrinho e a
+lixeira, com rótulo compacto e opções completas no dropdown, também no celular:
+
 
 - **Venda no PDV:** mantém a conclusão com pagamento e ticket automático.
 - **Orçamento · sem reserva:** salva o resumo com preços, desconto, observações
@@ -404,6 +408,17 @@ O operador pode alterar o câmbio para G$ de um pagamento em moeda estrangeira;
 guaranis usam sempre taxa 1. USDT começa com a mesma cotação de USD (1 USDT = 1 U$),
 por convenção confirmada pela loja, podendo ser ajustado. Não há cotação de cripto
 nem cobrança/transferência automática em provedores.
+
+O rascunho do câmbio é conferido ao sair do campo, tocar **Total** ou adicionar o
+pagamento (inclusive por Enter). Vazio, zero, texto inválido ou desvio **superior a
+20%** da referência atual da moeda restaura a cotação do sistema e exibe um aviso
+discreto; por exemplo, `625` volta para `6250`. Ajustes negociados dentro da faixa
+são preservados. Não interfere nos dígitos enquanto se escreve. Se não houver
+cotação válida carregada, não inventa um valor nem permite adicionar o pagamento.
+A recuperação só altera o formulário de um novo recebimento: pagamentos já
+adicionados, cotação congelada de pedidos e solicitações pendentes permanecem
+inalterados. Uma diferença real superior a 20% requer conferir/atualizar a cotação
+no gestor de câmbio antes de cobrar.
 
 Busca de produtos, itens do carrinho e total mostram G$, U$ e R$ pelo câmbio vigente;
 produtos em EUR conservam também o valor original. O modal de câmbio continua
