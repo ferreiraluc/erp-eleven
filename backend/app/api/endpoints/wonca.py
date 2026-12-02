@@ -12,6 +12,7 @@ from ...models.rastreamento import Rastreamento, RastreamentoStatus
 from ...models.access import now
 from ...config import settings
 from ...services import wonca_monitoring as monitoring
+from ...services.wonca_api_status import snapshot as api_snapshot
 from ...services.user_audit import record, bind_actor
 
 router = APIRouter()
@@ -36,6 +37,7 @@ def state(db):
         'configured': bool(config and monitoring.secret(config)),
         'enabled': bool(config and config.enabled),
         'api_key_configured': bool(settings.WONCA_API_KEY),
+        'api_status': api_snapshot(db),
         'endpoint_id': config.endpoint_id if config else '',
         'profile_id': config.profile_id if config else '',
         'interval_hours': config.interval_hours if config else 2,

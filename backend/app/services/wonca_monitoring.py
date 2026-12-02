@@ -9,7 +9,6 @@ import time
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-import requests
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -20,7 +19,7 @@ from ..models.access import now
 from ..models.wonca import WoncaConfig, WoncaSubscription, WoncaEvent
 from ..models.rastreamento import Rastreamento, RastreamentoStatus
 from .tracking_codes import normalize_tracking_code, tracking_code_expression
-from .wonca_service import _headers, _unwrap, normalize_events, extract_meta, infer_status
+from .wonca_service import post_wonca, _unwrap, normalize_events, extract_meta, infer_status
 from .rastreamento_sync import RastreamentoSyncService
 
 log = logging.getLogger(__name__)
@@ -58,13 +57,8 @@ def call(method, payload):
     if method not in {'UpsertTrackingSubscriptions', 'DeleteTrackingSubscriptions'}:
         raise ValueError('Unsupported Wonca operation')
     try:
-        response = requests.post(BASE + method, headers=_headers(), json=payload, timeout=15)
-        response.raise_for_status()
-        result = response.json()
-        if not isinstance(result, dict):
-            raise ValueError('invalid_response')
-        return result
-    except (requests.RequestException, ValueError):
+        return post_wonca(BASE + method, payload, 'monitoring')
+    except ValueError:
         # Never include provider bodies/headers/credentials or tracking details in logs.
         raise RuntimeError('provider_unavailable') from None
 

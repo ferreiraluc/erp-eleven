@@ -20,7 +20,7 @@ it('shows the overnight window and requires consumption consent before enabling'
   mocks.get.mockResolvedValue({ data: state }); mocks.put.mockResolvedValue({ data: state })
   await mount()
   expect(root.textContent).toContain('21h às 07h')
-  const submit = root.querySelector<HTMLButtonElement>('button')!
+  const submit = root.querySelector<HTMLButtonElement>('button[type=submit]')!
   expect(submit.disabled).toBe(true)
   const checkboxes = root.querySelectorAll<HTMLInputElement>('[type=checkbox]')
   expect(checkboxes[1].checked).toBe(true)
@@ -51,4 +51,26 @@ it('offers a visible error instead of pretending configuration was saved', async
   mocks.get.mockRejectedValue(new Error('offline')); await mount()
   expect(root.querySelector('[role=alert]')).not.toBeNull()
   expect(root.querySelector('form')).toBeNull()
+})
+
+it('shows a subscription failure with its timestamp and recovers on read-only refresh without overwriting the form', async () => {
+  const channel = {channel:'tracking',status:'offline',reason:'subscription',http_status:402,checked_at:'2026-12-01T15:00:00Z',last_success_at:'2026-11-30T15:00:00Z',stale:false}
+  mocks.get.mockResolvedValueOnce({data:{...state,api_status:{status:'offline',reason:'subscription',checked_at:channel.checked_at,channels:[channel]}}})
+  await mount()
+  expect(root.querySelector('.wonca-api-badge')?.textContent).toBe('API off-line')
+  expect(root.textContent).toContain('assinatura ou créditos'); expect(root.textContent).toContain('12:00:00')
+  expect(root.textContent).toContain('HTTP 402'); expect(root.textContent).toContain('não consulta códigos nem consome créditos')
+  const endpoint = root.querySelector<HTMLInputElement>('form input')!;endpoint.value='edited-endpoint';endpoint.dispatchEvent(new Event('input'));await flush()
+  mocks.get.mockResolvedValueOnce({data:{...state,api_status:{status:'online',reason:'ok',channels:[{...channel,status:'online',reason:'ok',http_status:200}]}}})
+  root.querySelector<HTMLButtonElement>('.monitoring-heading button')!.click();await flush()
+  expect(root.querySelector('.wonca-api-badge')?.textContent).toBe('API online')
+  expect(endpoint.value).toBe('edited-endpoint');expect(mocks.put).not.toHaveBeenCalled()
+  expect(mocks.get.mock.calls.every(args=>args[0]==='/api/tracking-monitor/config')).toBe(true)
+})
+it('does not invent a healthy API without observations, and can retry the initial ERP fetch', async () => {
+  mocks.get.mockRejectedValueOnce(new Error('ERP unavailable'));await mount()
+  expect(root.querySelector('.wonca-api-badge')).toBeNull()
+  mocks.get.mockResolvedValueOnce({data:state});root.querySelector<HTMLButtonElement>('.monitoring-heading button')!.click();await flush()
+  expect(root.querySelector('.wonca-api-badge')?.textContent).toBe('Estado não confirmado')
+  expect(root.querySelector<HTMLInputElement>('form input')!.value).toBe('endpoint')
 })

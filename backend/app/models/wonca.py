@@ -4,6 +4,18 @@ from ..database import Base
 from .access import now
 
 
+class WoncaApiObservation(Base):
+    """Last real response per operation; no payload, API key or shipment identity."""
+    __tablename__ = 'wonca_api_observations'
+    channel = Column(String(20), primary_key=True)
+    status = Column(String(20), nullable=False)
+    reason = Column(String(40), nullable=False)
+    http_status = Column(Integer)
+    checked_at = Column(DateTime(timezone=True), nullable=False)
+    last_success_at = Column(DateTime(timezone=True))
+    last_failure_at = Column(DateTime(timezone=True))
+
+
 class WoncaConfig(Base):
     __tablename__ = 'wonca_config'
     id = Column(String(16), primary_key=True, default='main')
