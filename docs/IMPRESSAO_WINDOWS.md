@@ -1,5 +1,61 @@
 # Impressão da Eleven no Windows
 
+## HP / A4 sem Sumatra — 01/12/2026
+
+O agente **2026.12.01.1** usa `Windows.Data.Pdf` para preparar PDFs e
+`System.Drawing.Printing` com o driver instalado para enviá-los ao spooler.
+Endereços, listas de estoque, PDFs avulsos e etiquetas de frete do perfil
+`documents` não abrem Sumatra. O instalador desse perfil não o exige.
+Windows 10/11 e o driver A4 continuam necessários. Não envia ZPL ou PDF bruto à
+HP: a linha HP Laser 107 usa SPL, e o driver faz essa conversão.
+
+A fila continua sendo `PrintJob`, com a mesma credencial, coleta idempotente,
+diário persistente e trava contra duas instâncias. Não migra nem limpa trabalhos.
+Como na Zebra, o próximo trabalho é processado assim que o anterior é confirmado;
+sem trabalhos, a consulta ocorre a cada três segundos. Uma falha temporária de
+download ou de disponibilidade do spooler **antes do envio** conserva o mesmo
+trabalho em preparação para tentar novamente em 30 segundos. Recusas permanentes
+do download (por exemplo, autorização revogada) e PDFs inválidos falham sem envio.
+
+Todas as páginas são preparadas antes de iniciar um único trabalho no spooler.
+Limites: PDF de 5 MiB, 1–30 páginas, imagem a até 300 dpi/3508 pixels no maior lado,
+temporários até 256 MiB. Renderiza e imprime uma página de cada vez em memória.
+O papel é A4, uma cópia, frente única, preto e branco; respeita a área imprimível
+do driver, conserva retrato/paisagem e reduz só quando necessário, sem ampliar
+etiquetas pequenas. Páginas são imagens rasterizadas, não vetores enviados à HP.
+
+O processo auxiliar é isolado por trabalho e tem prazo de dois minutos. Código
+20 indica falha comprovada **antes** de chamar a impressão; erro depois dessa
+chamada ou timeout permanece incerto. Não há fallback automático para Sumatra nem
+reenvio de documentos despachados. Uma falha conhecida antes do envio libera o
+próximo trabalho; um processo possivelmente ainda ativo conserva a proteção.
+Temporários são limpos após encerramento confirmado, inclusive na recuperação.
+Diários antigos incertos continuam preservados e conferidos pela identidade do
+processo, sem matar programas externos ou apagar filas para destravar.
+
+**Instalar na loja:** feche somente Eleven Impressao, extraia todo o novo ZIP e
+execute `Instalar.cmd` na mesma conta Windows. Confira a HP sugerida e pressione
+Enter para manter a credencial. Abra o atalho Eleven Impressao e confira
+`2026.12.01.1` e `Motor PDF nativo do Windows`. Eleven Etiquetas permanece separado.
+Atualizar o Render não instala o programa no Windows; não desinstale o driver.
+Ao abrir o agente, pendências autorizadas podem ser processadas normalmente.
+
+Validação automatizada: renderização real de PDF com várias páginas no Windows,
+conteúdo/orientação, limites, preparação interrompida, recuperação e ausência de
+reenvio. Os testes não chamam `Print()` nem enviam trabalhos ao spooler. Ainda é
+necessário conferir na HP real um endereço e um PDF de várias páginas após a
+instalação. Remover Sumatra elimina essa dependência; não garante ausência de
+falhas de driver, spooler, cabo ou impressora. `submitted` continua sendo aceite
+do envio, sem confirmação física do papel.
+
+Referências: [PDF nativo do Windows](https://learn.microsoft.com/en-us/uwp/api/windows.data.pdf.pdfpage.rendertostreamasync),
+[controlador de impressão](https://learn.microsoft.com/en-us/dotnet/api/system.drawing.printing.standardprintcontroller),
+[área imprimível](https://learn.microsoft.com/en-us/dotnet/api/system.drawing.printing.pagesettings.printablearea),
+[linguagem da HP Laser 107a](https://www.hp.com/ph-en/products/printers/product-details/product-specifications/24494357).
+
+As seções datadas abaixo registram a evolução anterior. O motor A4 atual é o nativo;
+Sumatra é mantido apenas no caminho legado de tickets Zebra com altura fixa.
+
 ## Processo protegido com PID reutilizado — 09/11/2026
 
 A versão **2026.11.09.2** complementa a recuperação da HP quando os leitores
@@ -179,12 +235,12 @@ O laptop de desenvolvimento é outra máquina; não instalar nele um segundo age
 
 Pacote: `tools/eleven-print-agent/`, com `Instalar.cmd`, `Instalar.ps1`,
 `Configuracao.ps1`, `Agente.ps1`, `Impressao.ps1`, `TicketContinuo.ps1`,
-`AgenteEtiquetas.ps1`, `Etiquetas.ps1` e `LEIA-ME.txt`. Após a configuração da Samsung,
+`AgenteEtiquetas.ps1`, `Etiquetas.ps1`, `Documentos.ps1`, `Documentos.cs` e `LEIA-ME.txt`. Após a configuração da Samsung,
 o painel de instalação/download foi retirado de Endereços a pedido do responsável.
 O pacote continua no repositório e no endpoint administrativo autenticado
-`/api/printing/agent-package`, que inclui somente esses nove arquivos e nunca
-credenciais ou configurações locais. O driver e o SumatraPDF devem estar instalados;
-o instalador não baixa nem substitui drivers/programas de terceiros.
+`/api/printing/agent-package`, que inclui somente esses onze arquivos e nunca
+credenciais ou configurações locais. O driver deve estar instalado; o A4 usa o
+renderizador nativo do Windows. O instalador não baixa nem substitui drivers.
 
 ### Trocar a impressora no mesmo computador
 
@@ -196,7 +252,7 @@ o instalador não baixa nem substitui drivers/programas de terceiros.
    Uma única correspondência SL-M2035W é sugerida, mas ainda exige Enter; nomes de
    driver diferentes ou duas filas semelhantes exigem escolher o número da lista.
 4. No campo da credencial, pressione **Enter para manter a existente**. O agente
-   mantém o Sumatra e o diário local; cria backup da configuração protegida por DPAPI.
+   mantém o diário local e cria backup da configuração protegida por DPAPI.
    Credencial de outro computador/usuário Windows não é reutilizada silenciosamente.
 5. Abra **Eleven Impressao**. Ao conectar, `/api/printing/agent/connect` atualiza
    somente o nome do próprio dispositivo autenticado, conservando ID, credencial,
@@ -212,7 +268,7 @@ Se a impressora já imprime pelo Windows, não é necessário reinstalar seu dri
 
 ### Primeira instalação
 
-1. Instale o driver e o SumatraPDF no Windows; teste um PDF diretamente pelo Sumatra.
+1. Instale o driver no Windows 10/11; confira que a fila da HP imprime normalmente.
 2. Obtenha uma credencial de dispositivo pelo fluxo administrativo `/api/printing/devices`.
 3. Execute `Instalar.cmd`, selecione a impressora e informe a credencial. DPAPI protege a cópia local; o servidor guarda o hash.
 4. Abra **Eleven Impressao**. Mantenha a janela, a sessão Windows e a conexão ativas.

@@ -6,7 +6,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     Read-Host 'Pressione Enter para fechar'
     return
 }
-$script:AgentVersion = '2026.11.09.2'
+$script:AgentVersion = '2026.12.01.1'
 
 function Save-Journal($path, $item) {
     $tmp = "$path.tmp"
@@ -219,11 +219,12 @@ function Assert-RendererStopped($record) {
 function Get-AgentPauseDiagnostic($failure, [string]$stage, $record) {
     $stages = @('connect', 'journal_read', 'journal_write', 'renderer_check', 'resume_job', 'acknowledge', 'claim', 'process_job', 'cleanup')
     if ($stage -notin $stages) { $stage = 'unknown' }
-    $status = 0; $rendererActive = $false; $windowsError = 0; $exception = $failure.Exception
+    $status = 0; $rendererActive = $false; $windowsError = 0; $preparationCode = ''; $exception = $failure.Exception
     # Read only typed metadata: never expose HTTP bodies, headers, token, document
     # contents, local paths or Exception.Message (which can contain any of those).
     for ($depth = 0; $exception -and $depth -lt 5; $depth++) {
         if ($exception.Data['ElevenPauseCode'] -eq 'renderer_active') { $rendererActive = $true }
+        if ($exception.Data['ElevenPauseCode'] -in @('download_retry', 'printer_unavailable')) { $preparationCode = $exception.Data['ElevenPauseCode'] }
         if ($exception -is [ComponentModel.Win32Exception]) { $windowsError = [int]$exception.NativeErrorCode }
         if ($exception.PSObject.Properties['Response'] -and $exception.Response) {
             try { $status = [int]$exception.Response.StatusCode } catch { }
@@ -237,6 +238,8 @@ function Get-AgentPauseDiagnostic($failure, [string]$stage, $record) {
         $hint = if ($windowsError -eq 5) { 'O Windows negou acesso ao processo anterior. Nenhum processo foi encerrado. Confira a fila e envie o diagnostico; nao apague o diario.' }
             else { 'Nao foi possivel confirmar se o renderizador anterior terminou. Confira a fila e envie o diagnostico; nao apague o diario para destravar.' }
     }
+    elseif ($preparationCode -eq 'printer_unavailable') { $code = $preparationCode; $hint = 'Confira o driver e o spooler do Windows. O documento permanece pendente localmente; nada foi enviado. A fila tentara novamente.' }
+    elseif ($preparationCode -eq 'download_retry') { $code = $preparationCode; $hint = 'Download interrompido. O mesmo documento permanece pendente; nada foi enviado. A fila tentara novamente.' }
     elseif ($status -in @(401, 403)) { $code = 'credential_rejected'; $hint = 'O ERP recusou a credencial. Confira o perfil A4/Tickets/Etiquetas e a credencial no instalador; nao apague o diario.' }
     elseif ($status -eq 409 -and $stage -eq 'connect') { $code = 'profile_conflict'; $hint = 'A credencial nao corresponde ao perfil A4/Tickets/Etiquetas. Use o instalador do mesmo perfil.' }
     elseif ($status -eq 409) { $code = 'job_conflict'; $hint = 'O ERP recusou a operacao por conflito. Confira o trabalho no ERP e envie este diagnostico; nao reimprima nem apague o diario.' }
@@ -266,7 +269,7 @@ function Write-AgentPause($folder, $diagnostic) {
     } catch { Write-Host 'Nao foi possivel gravar agente-diagnostico.log. Copie o diagnostico acima.' }
 }
 
-function Invoke-Renderer($record, $recordPath, $executable, $arguments, $timeoutMs = 120000) {
+function Invoke-Renderer($record, $recordPath, $executable, $arguments, $timeoutMs = 120000, $preDispatchFailureExitCode = $null) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $p = New-Object Diagnostics.Process
     $p.StartInfo = New-Object Diagnostics.ProcessStartInfo
@@ -292,6 +295,7 @@ function Invoke-Renderer($record, $recordPath, $executable, $arguments, $timeout
             $record.renderer_exited = $true
             $exitCode = $p.get_ExitCode()
             if ($exitCode -eq 0) { Set-PrintOutcome $record 'submitted' 'renderer_accepted' $watch.ElapsedMilliseconds $exitCode }
+            elseif ($null -ne $preDispatchFailureExitCode -and $exitCode -eq $preDispatchFailureExitCode) { Set-PrintOutcome $record 'failed' 'document_render_failed' $watch.ElapsedMilliseconds $exitCode }
             else { Set-PrintOutcome $record 'uncertain' 'renderer_exit_error' $watch.ElapsedMilliseconds $exitCode }
         } else {
             # Stop only the process we launched. Never clear the Windows queue or kill other Sumatra windows.
@@ -304,7 +308,7 @@ function Invoke-Renderer($record, $recordPath, $executable, $arguments, $timeout
     } finally { $p.Dispose(); $watch.Stop() }
 }
 
-function Invoke-PreparedPrint($record, $recordPath, $pdf, [scriptblock]$download, [scriptblock]$preflight, [scriptblock]$dispatch, [scriptblock]$retryDelay = { Start-Sleep -Seconds 3 }) {
+function Invoke-PreparedPrint($record, $recordPath, $pdf, [scriptblock]$download, [scriptblock]$preflight, [scriptblock]$dispatch, [scriptblock]$retryDelay = { Start-Sleep -Seconds 3 }, [bool]$retryPreparation = $false) {
     if ($record.status -eq 'started') {
         Set-PrintOutcome $record 'uncertain' 'agent_restarted'
         Save-Journal $recordPath $record
@@ -330,15 +334,26 @@ function Invoke-PreparedPrint($record, $recordPath, $pdf, [scriptblock]$download
             $valid = $true
             break
         } catch {
+            $lastDownloadError = $_
             if ($attempt -lt 3) { & $retryDelay | Out-Null }
         }
     }
     if (-not $valid) {
+        if ($retryPreparation -and $failure -eq 'download_failed') {
+            $http = (Get-AgentPauseDiagnostic $lastDownloadError 'process_job' $record).http
+            # Only failures before dispatch can retry. Revoked/expired documents
+            # and other permanent HTTP rejections must release the queue.
+            if ($http -eq 0 -or $http -in @(408, 429) -or $http -ge 500) {
+                $lastDownloadError.Exception.Data['ElevenPauseCode'] = 'download_retry'
+                throw $lastDownloadError
+            }
+        }
         Set-PrintOutcome $record 'failed' $failure $watch.ElapsedMilliseconds
         Save-Journal $recordPath $record
         return
     }
     try { & $preflight | Out-Null } catch {
+        if ($retryPreparation) { $_.Exception.Data['ElevenPauseCode'] = 'printer_unavailable'; throw }
         Set-PrintOutcome $record 'failed' 'printer_unavailable' $watch.ElapsedMilliseconds
         Save-Journal $recordPath $record
         return

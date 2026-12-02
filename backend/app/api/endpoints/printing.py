@@ -172,7 +172,7 @@ def rotate_receipt_credential(response: Response, confirm: bool = False, device_
 @router.get('/agent-package')
 def agent_package(profile: Literal['documents', 'tickets', 'product_labels'] = 'documents', user=Depends(administrator)):
     root = Path(__file__).resolve().parents[4] / 'tools' / 'eleven-print-agent'
-    files = ('Instalar.cmd', 'Instalar.ps1', 'Configuracao.ps1', 'Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'LEIA-ME.txt')
+    files = ('Instalar.cmd', 'Instalar.ps1', 'Configuracao.ps1', 'Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'Documentos.ps1', 'Documentos.cs', 'LEIA-ME.txt')
     if not all((root / name).is_file() for name in files):
         raise HTTPException(503, 'Pacote do agente indisponível nesta instalação')
     data = io.BytesIO()

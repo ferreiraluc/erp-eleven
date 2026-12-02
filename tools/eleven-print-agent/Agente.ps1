@@ -32,7 +32,7 @@ function Process-Job($record, $recordPath, $pdf) {
     $preflight = {
         if ((Get-Service -Name Spooler).Status -ne 'Running') { throw 'Spooler parado' }
         if (@([Drawing.Printing.PrinterSettings]::InstalledPrinters) -notcontains $config.printer) { throw 'Fila ausente' }
-        if (-not (Test-Path -LiteralPath $config.sumatra)) { throw 'Sumatra ausente' }
+        if ($config.profile -eq 'tickets' -and -not (Test-Path -LiteralPath $config.sumatra)) { throw 'Sumatra ausente' }
         if ($config.profile -eq 'tickets') {
             if ($record.profile -ne 'tickets') { throw 'Trabalho sem perfil de ticket.' }
             if ($record.paper_mode -eq 'continuous' -and -not (Test-Path -LiteralPath (Join-Path $root 'TicketContinuo.ps1'))) { throw 'Atualize o Eleven Tickets para bobina continua.' }
@@ -48,6 +48,14 @@ function Process-Job($record, $recordPath, $pdf) {
     }
     $dispatch = {
         param($entry, $path, $document)
+        if ($config.profile -ne 'tickets') {
+            $command = "& '" + (Join-Path $root 'Documentos.ps1').Replace("'", "''") + "' -Pdf '" + $document.Replace("'", "''") + "' -Printer '" + $config.printer.Replace("'", "''") + "' -JobId '" + [Guid]::Parse($entry.id).ToString() + "'"
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+            Invoke-Renderer $entry $path "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded" 120000 20
+            if ($entry.status -eq 'submitted') { $entry.diagnostic.code = 'document_accepted' }
+            elseif ($entry.diagnostic.code -eq 'renderer_exit_error') { $entry.diagnostic.code = 'document_send_uncertain' }
+            return
+        }
         if ($config.profile -eq 'tickets' -and $entry.paper_mode -eq 'continuous') {
             $helper = Join-Path $root 'TicketContinuo.ps1'
             # EncodedCommand avoids interpolating printer/file names into shell code.
@@ -60,7 +68,7 @@ function Process-Job($record, $recordPath, $pdf) {
         $arguments = '-print-to "' + $config.printer + '" -print-settings "' + $printSettings + '" -silent "' + $document + '"'
         Invoke-Renderer $entry $path $config.sumatra $arguments
     }
-    Invoke-PreparedPrint $record $recordPath $pdf $download $preflight $dispatch
+    Invoke-PreparedPrint $record $recordPath $pdf $download $preflight $dispatch -retryPreparation ($config.profile -ne 'tickets')
     $reason = if ($record.diagnostic) { $record.diagnostic.code } else { 'agente_anterior' }
     Write-Host "$(Get-Date -Format 'HH:mm:ss') Trabalho $($record.id): $($record.status) | $reason"
     if ($record.status -eq 'uncertain') { Write-Host 'Confira a fila do Windows antes de pedir outra copia. O envio nao sera repetido.' }
@@ -82,7 +90,13 @@ try {
     $script:config = Get-Content -LiteralPath (Join-Path $root 'config.json') -Raw | ConvertFrom-Json
     if ($config.server -ne 'https://erp-eleven-backend.onrender.com') { throw 'Servidor nao autorizado.' }
     if (-not $config.token) { throw 'Instalado sem credencial. Execute Instalar.cmd quando receber a credencial exclusiva.' }
-    if (-not (Test-Path -LiteralPath $config.sumatra)) { throw 'SumatraPDF nao encontrado. Execute Instalar.cmd novamente.' }
+    if ($config.profile -eq 'tickets') {
+        if (-not (Test-Path -LiteralPath $config.sumatra)) { throw 'SumatraPDF nao encontrado. Execute Instalar.cmd novamente.' }
+    } else {
+        foreach ($helper in @('Documentos.ps1', 'Documentos.cs')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root $helper))) { throw 'Motor PDF nativo ausente. Extraia todo o ZIP e execute Instalar.cmd novamente.' }
+        }
+    }
     if (@([Drawing.Printing.PrinterSettings]::InstalledPrinters) -notcontains $config.printer) { throw 'A impressora configurada nao esta instalada. Execute Instalar.cmd para selecionar a fila correta.' }
     $secure = ConvertTo-SecureString $config.token
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
@@ -94,6 +108,7 @@ try {
     $processed = New-Object 'Collections.Generic.HashSet[string]'
     $profile = if ($config.profile -eq 'tickets') { 'tickets' } else { 'documents' }
     Write-Host "Eleven Impressao | $($config.printer) | $profile | agente $script:AgentVersion"
+    if ($profile -eq 'documents') { Write-Host 'Motor PDF nativo do Windows | A4 | sem Sumatra | uma copia por trabalho.' }
     Write-Host 'Conectando ao ERP. Feche esta janela para parar.'
     $connected = $false
     $paused = $false
@@ -135,6 +150,7 @@ try {
                 Assert-RendererStopped $record
                 $script:stage = 'cleanup'
                 Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath "$pdf.render" -Recurse -Force -ErrorAction SilentlyContinue
                 $processed.Add($file.FullName) | Out-Null
             }
             $record = $null
@@ -150,10 +166,13 @@ try {
                 Assert-RendererStopped $record
                 $script:stage = 'cleanup'
                 Remove-Item -LiteralPath $pdf -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath "$pdf.render" -Recurse -Force -ErrorAction SilentlyContinue
                 $processed.Add($recordPath) | Out-Null
             }
             if ($paused) { Write-Host "$(Get-Date -Format 'HH:mm:ss') Fila retomada. Trabalhos enviados nao foram repetidos."; $paused = $false }
-            if ($profile -eq 'tickets') { Start-Sleep -Seconds 3 } else { Start-Sleep -Seconds 10 }
+            # Drain accepted jobs promptly, as in the label agent. Idle polling
+            # stays bounded; failed preparation backs off in the catch below.
+            if (-not $claimed) { Start-Sleep -Seconds 3 }
         } catch {
             $paused = $true
             Write-AgentPause $root (Get-AgentPauseDiagnostic $_ $script:stage $record)

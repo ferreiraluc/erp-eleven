@@ -246,7 +246,7 @@ def test_agent_package_has_only_distributable_files(print_env):
     assert response.headers['cache-control'] == 'no-store'
     with ZipFile(io.BytesIO(response.content)) as archive:
         assert set(archive.namelist()) == {'Eleven-Impressao/' + name for name in (
-            'Instalar.cmd', 'Instalar.ps1', 'Configuracao.ps1', 'Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'LEIA-ME.txt')}
+            'Instalar.cmd', 'Instalar.ps1', 'Configuracao.ps1', 'Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'Documentos.ps1', 'Documentos.cs', 'LEIA-ME.txt')}
         assert b'Eleven Impressao (A4)' in archive.read('Eleven-Impressao/Instalar.ps1')
         assert b"$AgentProfile = 'documents'" in archive.read('Eleven-Impressao/Instalar.ps1')
     app = FastAPI()
@@ -301,3 +301,24 @@ def test_safe_diagnostics_and_old_agent_compatibility(print_env):
     assert client.post(f"/api/printing/agent/jobs/{job['id']}/result", headers=headers, json={'status':'uncertain'}).status_code == 200
     rows = client.get('/api/printing/jobs').json()
     assert 'agente antigo' in next(j for j in rows if j['id'] == job['id'])['diagnostic_message']
+
+
+@pytest.mark.parametrize('status,code,expected', [
+    ('submitted', 'document_accepted', 'sem Sumatra'),
+    ('failed', 'document_render_failed', 'Nada foi enviado'),
+    ('uncertain', 'document_send_uncertain', 'Confira papel e fila'),
+])
+def test_native_document_outcomes_preserve_idempotency_and_release_queue(print_env, status, code, expected):
+    factory, client = print_env
+    d, headers = device(client)
+    job = enqueue(client, d).json()
+    client.post('/api/printing/agent/claim', headers=headers)
+    url = f"/api/printing/agent/jobs/{job['id']}/result"
+    payload = {'status':status, 'diagnostic':{'code':code, 'agent_version':'2026.12.01.1', 'duration_ms':1200}}
+    for _ in range(2): assert client.post(url, headers=headers, json=payload).status_code == 200
+    rows = client.get('/api/printing/jobs').json()
+    assert expected in next(row for row in rows if row['id'] == job['id'])['diagnostic_message']
+    next_job = enqueue(client, d).json()
+    assert client.post('/api/printing/agent/claim', headers=headers).json()['id'] == next_job['id']
+    with factory() as db:
+        assert db.get(PrintJob, uuid.UUID(job['id'])).status == status

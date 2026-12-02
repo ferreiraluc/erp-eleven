@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 $lockStream = $null
 try {
     if ($env:OS -ne 'Windows_NT') { throw 'Instale somente no Windows da loja.' }
-    foreach ($required in @('Configuracao.ps1', 'Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1')) {
+    if ($AgentProfile -eq 'documents' -and [Environment]::OSVersion.Version.Major -lt 10) { throw 'O motor PDF nativo exige Windows 10 ou 11.' }
+    foreach ($required in @('Configuracao.ps1', 'Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'Documentos.ps1', 'Documentos.cs')) {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) {
             throw 'Pacote incompleto. Use Extrair tudo no ZIP e abra Instalar.cmd na pasta extraida.'
         }
@@ -46,7 +47,7 @@ try {
         "${env:ProgramFiles(x86)}\SumatraPDF\SumatraPDF.exe"
     )
     $sumatra = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
-    if (-not $sumatra -and $AgentProfile -ne 'product_labels') {
+    if (-not $sumatra -and $AgentProfile -eq 'tickets') {
         $dialog = New-Object System.Windows.Forms.OpenFileDialog
         $dialog.Title = 'Selecione o SumatraPDF.exe instalado'
         $dialog.Filter = 'SumatraPDF|SumatraPDF.exe'
@@ -56,7 +57,7 @@ try {
 
     if ($AgentProfile -eq 'product_labels') { Write-Host "Destino: $desired | etiquetas 60 x 30 mm, com intervalo, uma por fileira | ZPL sem Sumatra" }
     elseif ($AgentProfile -eq 'tickets') { Write-Host "Destino: $desired | Zebra ZD220 203 dpi | uma copia"; Write-Host 'Bobina continua: selecione Bobina continua e largura 80 mm no PDV > Tickets. A altura sera automatica. Etiquetas separadas: mantenha a altura fixa e o mesmo tamanho no driver.' }
-    else { Write-Host "Destino: $desired | A4 | uma copia | frente unica" }
+    else { Write-Host "Destino: $desired | A4 | uma copia | frente unica | PDF nativo do Windows, sem Sumatra" }
     Write-Host 'Use somente a credencial exclusiva do agente, nunca a senha do ERP.'
     if ($existing -and $existing.token) { Write-Host 'Pressione Enter para MANTER a credencial atual, sem precisar digita-la novamente.' }
     else { Write-Host 'Sem credencial, Enter prepara o agente sem conectar.' }
@@ -69,7 +70,7 @@ try {
         token = Get-AgentToken $existing $secret
     }
     # Preserve the device identity and journal; upgrading must not replay jobs.
-    foreach ($file in @('Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1')) {
+    foreach ($file in @('Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'Documentos.ps1', 'Documentos.cs')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $root -Force
     }
     Save-AgentConfig $configPath $config

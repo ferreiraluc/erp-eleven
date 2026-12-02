@@ -1,4 +1,20 @@
-ELEVEN IMPRESSAO - WINDOWS DA LOJA - VERSAO 2026.11.09.2
+ELEVEN IMPRESSAO - WINDOWS DA LOJA - VERSAO 2026.12.01.1
+
+HP / A4 SEM SUMATRA — 2026.12.01.1
+Enderecos e PDFs usam o motor nativo do Windows 10/11 e o driver da HP.
+Nao precisa instalar/abrir Sumatra para o perfil documents. Nao envia ZPL a HP.
+A mesma fila, credencial e diario sao preservados; nao limpa trabalhos antigos.
+Falha temporaria de internet/spooler ANTES do envio mantem o trabalho pendente.
+Documentos despachados/incertos NUNCA sao reenviados automaticamente.
+Prepara todas as paginas antes de enviar: A4, uma copia, frente unica, ate 30
+paginas/5 MiB. Renderizacao a ate 300 dpi; temporarios limitados a 256 MiB.
+Feche somente Eleven Impressao, extraia TODO o ZIP e abra Instalar.cmd.
+Confira a HP sugerida e use Enter para manter a credencial. Depois abra o atalho.
+Confira esta versao e a mensagem Motor PDF nativo do Windows.
+Eleven Etiquetas continua separado. O Render nao atualiza o Windows sozinho.
+Confira um endereco e um PDF de varias paginas na HP apos instalar. Falhas de
+driver/spooler/cabo ainda sao possiveis; aceite nao confirma saida fisica.
+As notas datadas abaixo documentam as versoes anteriores.
 
 PROCESSO PROTEGIDO / WINDOWS=5 — 2026.11.09.2
 Se os leitores diretos nao conseguirem verificar o processo anterior, o agente
@@ -51,7 +67,8 @@ Ao atualizar, mantenha a pasta e o diario. Execute o instalador do MESMO perfil.
 
 Instale no computador Windows da loja onde a impressora ja imprime.
 Nao instale no laptop usado para desenvolver o ERP.
-Driver da impressora e SumatraPDF devem funcionar no Windows. Este pacote nao os substitui.
+O driver da impressora deve funcionar no Windows. Este pacote nao o substitui.
+Sumatra permanece apenas para tickets Zebra legados de altura fixa, nao para A4.
 Suporte oficial: https://www.samsung.com/sec/support/model/SL-M2035W/
 
 ATUALIZAR O AGENTE / IMPRESSORA
@@ -88,10 +105,10 @@ DOCUMENTOS
 - Confirmacoes e protecao contra duplicacao permanecem ativas.
 
 ESTADOS
-failed: falha ANTES do envio. Confira conexao, Sumatra e servico de impressao.
+failed: falha ANTES do envio. Confira PDF, driver e servico de impressao.
 submitted: o renderizador aceitou o envio ao Windows; nao comprova saida fisica do papel.
 uncertain: envio interrompido/inconclusivo; confira a fila do Windows e a impressora.
-O download pode ser repetido ate 3 vezes antes do envio.
+O download tenta 3 vezes; falha temporaria conserva a preparacao e retenta apos 30s.
 O agente nunca reimprime automaticamente um trabalho ja despachado.
 Apos 2 minutos, tenta parar somente o renderizador aberto para aquele trabalho.
 Confira a fila do Windows antes de pedir outra copia.
