@@ -72,3 +72,43 @@ A validação automatizada usa assinaturas e eventos sintéticos, provedores fal
 PostgreSQL isolado para migração/concorrência/rollback, e testes do painel. Ela não
 comprova uma consulta real dos Correios nem a execução exata do agendamento externo.
 Referência oficial: https://labs.wonca.com.br/webhooks/api.
+
+## Estado da API nas Configurações
+
+O painel mostra **API online**, **API off-line**, **API com restrições** ou
+**Estado não confirmado**, com motivo seguro, última resposta e último sucesso
+(horário de Brasília). Falta de chave aparece como **Não configurada**.
+A pausa noturna do monitoramento não é uma queda da API.
+
+O diagnóstico usa respostas das operações reais `Track`,
+`UpsertTrackingSubscriptions` e `DeleteTrackingSubscriptions`. Abrir a tela ou
+**Atualizar estado** só lê o diagnóstico salvo no ERP: não consulta um código,
+não consome crédito Wonca nem muda as configurações em edição. O botão também
+permite repetir uma leitura do ERP que tenha falhado. O link abre o painel oficial
+para conferir a assinatura; o ERP não altera plano, compra créditos ou renova a conta.
+
+HTTP 402 ou mensagem explícita de plano/créditos gera aviso de assinatura;
+401 indica autenticação, 403 sem explicação indica acesso negado, 429 sem menção
+explícita a créditos indica limite de consultas. Timeout, conexão, 5xx e resposta
+inválida têm motivos próprios. Uma rejeição de código/parâmetro não é tratada como
+queda geral, e uma consulta válida sem eventos não indica indisponibilidade.
+Mensagens do provedor, dados de clientes/códigos, chaves e headers não são expostos
+nem guardados no diagnóstico. Os erros devolvidos ao usuário também são saneados.
+
+A migração aditiva `f4o5p6q7r8s9` cria `wonca_api_observations`, no máximo uma linha
+por canal (consulta/monitoramento). A gravação é independente: rollback da consulta
+não apaga o motivo da falha. Upsert ordenado por horário impede sobrescrever um
+resultado recente com um antigo. Falha ao gravar diagnóstico não bloqueia o rastreio.
+Um sucesso do monitoramento não apaga a falha da consulta e vice-versa. Uma chamada
+bem-sucedida do mesmo canal remove o alerta atual, conservando as datas anteriores.
+
+Sem observação desde a atualização, a tela aguarda a próxima operação real; não
+inventa uma confirmação de disponibilidade nem reconstrói falhas antigas a partir
+de estados de entrega. Um sucesso com mais de 6 horas passa a não confirmado;
+uma falha antiga conserva o alerta com aviso de que é o último resultado registrado.
+Este indicador não é uma verificação em tempo real nem confirma o pagamento da
+assinatura. O `/health` continua mostrando a saúde do worker, separada da API externa.
+
+Testes usam respostas sintéticas (incluindo 402, 403, 429, timeout e recuperação),
+permissão de proprietário, sigilo, formulário e migração/concorrência em PostgreSQL
+isolado. Nenhum rastreio pago de produção é disparado para validar o painel.

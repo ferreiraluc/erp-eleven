@@ -3,6 +3,7 @@ import requests as http_requests
 import logging
 from ..models.rastreamento import RastreamentoStatus
 from ..config import settings
+from . import wonca_api_status
 
 logger = logging.getLogger(__name__)
 
@@ -18,17 +19,33 @@ def _headers() -> dict:
 
 def fetch_tracking_raw(code: str) -> dict:
     """Call Wonca API and return raw JSON response."""
+    return post_wonca(WONCA_URL, {"code": code}, 'tracking')
+
+
+def post_wonca(url: str, payload: dict, channel: str) -> dict:
+    if not settings.WONCA_API_KEY:
+        raise ValueError('A chave da API Wonca não está configurada.')
     try:
-        resp = http_requests.post(
-            WONCA_URL,
-            headers=_headers(),
-            json={"code": code},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        return resp.json()
-    except http_requests.RequestException as e:
-        raise ValueError(f"Erro ao consultar API de rastreio: {str(e)}")
+        response = http_requests.post(url, headers=_headers(), json=payload, timeout=15, allow_redirects=False)
+    except http_requests.Timeout:
+        wonca_api_status.observe(channel, 'offline', 'timeout')
+        raise ValueError('A API Wonca não respondeu no prazo. Confira o estado em Configurações.') from None
+    except http_requests.RequestException:
+        wonca_api_status.observe(channel, 'offline', 'connection')
+        raise ValueError('Não foi possível conectar à API Wonca. Confira o estado em Configurações.') from None
+    try:
+        result = response.json()
+    except ValueError:
+        result = None
+    status, reason = wonca_api_status.classify(response.status_code, result)
+    if status == 'online' and not isinstance(result, dict):
+        status, reason = 'offline', 'invalid_response'
+    wonca_api_status.observe(channel, status, reason, response.status_code)
+    if status != 'online':
+        if reason == 'subscription':
+            raise ValueError('A Wonca recusou a consulta. Confira a assinatura ou os créditos em Configurações.')
+        raise ValueError('A API Wonca recusou ou não concluiu a consulta. Confira o estado em Configurações.')
+    return result
 
 
 def _s(val) -> str:

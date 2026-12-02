@@ -15,7 +15,7 @@ from app.database import Base, get_db
 from app.config import settings
 from app.models import Usuario, Rastreamento
 from app.models.rastreamento import RastreamentoStatus as Status
-from app.models.wonca import WoncaConfig, WoncaSubscription, WoncaEvent
+from app.models.wonca import WoncaConfig, WoncaSubscription, WoncaEvent, WoncaApiObservation
 from app.models.access import AuditEvent
 from app.dependencies import get_current_active_user
 from app.api.endpoints import wonca
@@ -33,7 +33,7 @@ def monitoring(setup, monkeypatch):
     monkeypatch.setattr(settings, 'ASSISTANT_ENABLED', False)
     monkeypatch.setattr(settings, 'WONCA_API_KEY', 'synthetic-key')
     with factory() as db:
-        Base.metadata.create_all(db.bind, tables=[m.__table__ for m in (WoncaConfig, WoncaSubscription, WoncaEvent, AuditEvent)])
+        Base.metadata.create_all(db.bind, tables=[m.__table__ for m in (WoncaConfig, WoncaSubscription, WoncaEvent, WoncaApiObservation, AuditEvent)])
         db.add(WoncaConfig(id='main', endpoint_id=ENDPOINT, profile_id=PROFILE, interval_hours=2,
             monitor_days=30, daytime_only=True, enabled=True, secret_encrypted=monitor.cipher().encrypt(SIGNING.encode()).decode()))
         db.commit()

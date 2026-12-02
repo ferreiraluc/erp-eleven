@@ -124,3 +124,38 @@ def test_first_callback_can_arrive_before_upsert_response_is_committed(pg,monkey
             assert monitor.process_safely(db);db.commit()
             assert db.query(WoncaEvent).one().status=='processed'
     finally: isolated.dispose()
+
+
+def test_api_diagnostics_migration_preserves_config_and_concurrent_observations(pg, monkeypatch):
+    from app.models.wonca import WoncaApiObservation
+    from app.services import wonca_api_status as health
+    engine, schema = pg
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f'SET LOCAL search_path TO {schema}')
+        conn.exec_driver_sql('CREATE TABLE wonca_config(id text primary key, secret_encrypted text)')
+        conn.exec_driver_sql("INSERT INTO wonca_config VALUES ('main', 'synthetic-encrypted-value')")
+        upgrade(conn, 'f4o5p6q7r8s9_wonca_api_status.py')
+        assert conn.execute(sa.text('SELECT secret_encrypted FROM wonca_config')).scalar() == 'synthetic-encrypted-value'
+        assert conn.execute(sa.text('SELECT count(*) FROM wonca_api_observations')).scalar() == 0
+    isolated = sa.create_engine(engine.url, connect_args={'options': f'-csearch_path={schema}'})
+    factory = sessionmaker(bind=isolated)
+    monkeypatch.setattr(health, 'SessionLocal', factory)
+    monkeypatch.setattr(settings, 'WONCA_API_KEY', 'synthetic')
+    barrier = Barrier(2)
+    def record(index):
+        barrier.wait(timeout=5)
+        health.observe('tracking', 'offline' if index == 0 else 'online', 'subscription' if index == 0 else 'ok',
+            402 if index == 0 else 200, moment=MOMENT + timedelta(seconds=index))
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor: list(executor.map(record, [0, 1]))
+        with factory() as db:
+            assert db.query(WoncaApiObservation).count() == 1
+            assert health.snapshot(db, moment=MOMENT + timedelta(seconds=2))['status'] == 'online'
+        # An unrelated caller rollback cannot discard the diagnostic.
+        with factory() as caller:
+            caller.execute(sa.text('SELECT 1'))
+            health.observe('monitoring', 'offline', 'timeout', moment=MOMENT)
+            caller.rollback()
+        with factory() as db: assert db.query(WoncaApiObservation).count() == 2
+    finally:
+        isolated.dispose()
