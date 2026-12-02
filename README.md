@@ -63,7 +63,7 @@ flowchart LR
     API <--> SF[SuperFrete]
     DB --> Fila[Fila de impressão]
     Windows[Agente Windows da loja] --> Fila
-    Windows --> Sumatra[SumatraPDF + Samsung SL-M2035W]
+    Windows --> PDF[PDF nativo do Windows + driver HP/A4]
 ```
 
 O bot conversa em linguagem natural. Consultas leem o estado do ERP; operações
