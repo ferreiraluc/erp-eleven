@@ -68,7 +68,8 @@ try {
     $script:dispatches = 0
     $dispatch = { param($entry,$path,$document); $script:dispatches++; Set-PrintOutcome $entry 'submitted' 'document_accepted' }
     $copy = Join-Path $root 'copy.pdf'
-    $download = { param($target); Copy-Item -LiteralPath $pdf -Destination $target }
+    $fixturePdf = $pdf
+    $download = { param($target); Copy-Item -LiteralPath $fixturePdf -Destination $target }.GetNewClosure()
     $record = @{id=[Guid]::NewGuid().ToString();status='preparing';sha256=$sha;acked=$false}
     Save-Journal $journal $record
     $paused = $false
