@@ -33,3 +33,4 @@ from .notification_push import NotificationPushSetting, NotificationPushSubscrip
 from .system_quality import QualityConfig, QualityRun
 
 from .exchange_sync import ExchangeSync
+from .product_studio import ProductStudioBatch, ProductStudioJob

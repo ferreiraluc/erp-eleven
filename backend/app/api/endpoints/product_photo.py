@@ -12,7 +12,12 @@ operator = require_role(['ADMIN', 'GERENTE'])
 
 @router.get('/status')
 def status(current_user: Usuario = Depends(operator)):
-    return {'editing_available': bool(settings.OPENAI_API_KEY), 'model': settings.PRODUCT_PHOTO_IMAGE_MODEL}
+    try:
+        model, quality = product_photo.image_settings()
+        available = True
+    except product_photo.PhotoError:
+        model, quality, available = settings.PRODUCT_PHOTO_IMAGE_MODEL, settings.PRODUCT_PHOTO_QUALITY, False
+    return {'editing_available': available, 'model': model, 'quality': quality}
 
 
 def process(request, response, user, operation, fn):
@@ -34,4 +39,14 @@ def analyze(request: PhotoRequest, response: Response, current_user: Usuario = D
 
 @router.post('/catalog', response_model=PhotoEditResponse)
 def catalog(request: PhotoEditRequest, response: Response, current_user: Usuario = Depends(operator)):
-    return process(request, response, current_user, 'catalog', product_photo.edit_catalog)
+    import hashlib
+    try:
+        references = [prepare_label_image(value) for value in request.references]
+        if sum(len(photo.data) for photo in references) > 10 * 1024 * 1024:
+            raise OcrImageError('too_large')
+    except OcrImageError:
+        raise HTTPException(422, 'invalid_image') from None
+    digest = hashlib.sha256(''.join(photo.data for photo in references).encode()).hexdigest()
+    operation = 'catalog' if not references else 'catalog:' + digest
+    return process(request, response, current_user, operation,
+                   lambda image: product_photo.edit_catalog(image, references) if references else product_photo.edit_catalog(image))

@@ -17,7 +17,7 @@ from .config import settings
 from .api.endpoints import assistant, printing, inventory_labels, inventory_replenishment, inventory_count_list, address_manager, freight, sales_bi, sales_bi_entries
 from .api.endpoints import assistant_whatsapp_bridge
 from .services import assistant_events  # register atomic tracking outbox listener
-from .api.endpoints import user_admin, product_photo
+from .api.endpoints import user_admin, product_photo, product_studio
 from .services import user_audit
 from .services import notification_events  # register transactional operational notifications
 from .api.endpoints import notifications, notification_push
@@ -141,6 +141,11 @@ async def lifespan(app: FastAPI):
                                               name="quality-worker", daemon=True)
     app.state.quality_worker.start()
 
+    from .services.product_studio import main as run_product_studio
+    app.state.product_studio_worker = threading.Thread(target=run_product_studio, args=(worker_stop,),
+                                                       name='product-studio-worker', daemon=True)
+    app.state.product_studio_worker.start()
+
     try:
         yield
     finally:
@@ -149,6 +154,7 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(app.state.sales_bi_worker.join, 5)
         await asyncio.to_thread(app.state.notification_worker.join, 5)
         await asyncio.to_thread(app.state.quality_worker.join, 5)
+        await asyncio.to_thread(app.state.product_studio_worker.join, 5)
         await asyncio.to_thread(app.state.wonca_worker.join, 5)
         if app.state.assistant_worker:
             await asyncio.to_thread(app.state.assistant_worker.join, 5)
@@ -209,6 +215,7 @@ app.include_router(inventory.router, prefix="/api/inventory", tags=["inventory"]
 app.include_router(clientes.router, prefix="/api/clientes", tags=["clientes"])
 app.include_router(ocr.router, prefix="/api/ocr", tags=["ocr"])
 app.include_router(product_photo.router, prefix="/api/product-photo", tags=["Product photo"])
+app.include_router(product_studio.router, prefix='/api/product-studio', tags=['Product studio'])
 app.include_router(pdv.router, prefix="/api/pdv", tags=["pdv"])
 app.include_router(assistant.router, prefix="/api/assistant", tags=["assistant"])
 app.include_router(assistant_whatsapp_bridge.router, prefix="/api/assistant/whatsapp-bridge", tags=["assistant"])
@@ -324,4 +331,6 @@ def health_check():
     return JSONResponse(status_code=200 if healthy else 503,headers={'Cache-Control':'no-store'},content={
         'api':'online','database':database,'assistant_worker':assistant,'label_worker':labels,
         'sales_bi_worker':sales_bi,'notification_worker':notification_status,'quality_worker':quality_status,
-        'wonca_worker':wonca_status,'timestamp':time.time()})
+        'wonca_worker':wonca_status,
+        'product_studio_worker':state('product_studio', getattr(app.state, 'product_studio_worker', None)),
+        'timestamp':time.time()})

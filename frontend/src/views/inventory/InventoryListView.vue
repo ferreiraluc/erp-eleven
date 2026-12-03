@@ -531,6 +531,7 @@
             <span class="sel-label-full">{{ tr('Transferir') }}</span>
             <span class="sel-label-short">{{ tr('Transf.') }}</span>
           </button>
+          <button v-if="readOnly || ['ADMIN','GERENTE'].includes(auth.userRole)" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" @click="!readOnly && $router.push({ path: '/inventory/studio', state: { studioItemIds: [...selectedIds] } })">{{ tr('Gerar fotos') }}</button>
           <button v-if="auth.isOwner" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && openBulkDelete()" class="sel-btn sel-btn-delete erp-button erp-button--danger erp-button--sm">{{ tr('Excluir') }}</button>
           <button @click="selectAll" class="sel-btn erp-button erp-button--secondary erp-button--sm">
             <span class="sel-label-full">{{ tr('Sel. todos') }}</span>

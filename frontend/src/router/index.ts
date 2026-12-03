@@ -80,6 +80,12 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/inventory/studio',
+      name: 'product-studio',
+      component: () => import('@/views/inventory/ProductStudioView.vue'),
+      meta: { requiresAuth: true, requiresManager: true }
+    },
+    {
       path: '/inventory/replenishment',
       name: 'inventory-replenishment',
       component: () => import('@/views/inventory/InventoryReplenishmentView.vue'),

@@ -773,8 +773,8 @@ o APK atualizado e não é entregue apenas pelo deploy do site.
   recorte nem upload para segmentação. A foto mantém a pose original, centralizada
   em fundo branco. Bordas finas ou fundos semelhantes à roupa podem falhar.
 - **Gerar no cabide** é opcional e exige um segundo clique que informa o uso de
-  créditos OpenAI. Backend envia uma foto reduzida a 1024 px, prompt fixo, `n=1`,
-  `quality=low`, saída JPEG 1024×1024; sem retries nem troca automática de modelo.
+  créditos OpenAI. Backend envia até cinco referências, prompt de preservação de detalhes, `n=1`,
+  `quality=high`, saída JPEG 1536×1536; sem retries nem troca automática de modelo.
   A geração pode alterar estampas, logos ou o corte: a comparação com a original
   e a revisão humana são obrigatórias antes de aplicar. Original/recorte/gerada
   podem ser escolhidas e baixadas sem executar novamente a IA.
@@ -783,15 +783,16 @@ O atalho **Gerar foto no cabide** aparece em **Foto e etiqueta** e junto à foto
 **Conferência**, inclusive no celular. Ele reabre a foto já escolhida e a confirmação
 de custo; sem foto, pede a seleção ou captura primeiro. Os controles de edição
 ficam antes das prévias, no início do modal. Reabrir preserva a geração e o bloqueio
-contra repetição de uma tentativa paga. **Adicionar à conferência** usa a imagem
-selecionada como miniatura do produto após conferir e salvar o cadastro.
+contra repetição de uma tentativa paga. **Adicionar à conferência** preserva a original como principal e adiciona a geração
+aprovada como foto secundária. Recorte sem geração mantém o fluxo de seleção anterior.
 
 `OPENAI_API_KEY` existe somente no backend, via ambiente ou `/etc/secrets/openai.env`
-no Render. `PRODUCT_PHOTO_IMAGE_MODEL` padrão é `gpt-image-1-mini`, escolhido pelo
-custo. Em 07/10/2026, a saída low quadrada custa US$ 0,005, além de tokens de entrada.
-O custo exibido após a geração é uma estimativa com o uso retornado, não consulta ao
-saldo da conta. O modelo tem retirada anunciada para **01/12/2026**: reavaliar preços
-antes de mudar a variável; não há fallback pago silencioso.
+no Render. Desde 03/12/2026, `PRODUCT_PHOTO_IMAGE_MODEL` padrão é
+`gpt-image-2.6-sunburst`, com `PRODUCT_PHOTO_QUALITY=high`. O Mini foi retirado.
+O custo é calculado quando a API informa todos os tokens: texto US$ 5/M,
+imagem de entrada US$ 8/M e saída US$ 30/M. Ausência de uso aparece como custo
+não confirmado; não equivale a custo zero. Não há fallback pago silencioso.
+Para lotes persistentes, revisão e exportação, ver [Estúdio de produtos](ESTUDIO_PRODUTOS.md).
 
 Os endpoints `/api/product-photo/status`, `/analyze` e `/catalog` exigem ADMIN ou
 GERENTE. Não criam produtos, vínculos, códigos ou movimentações. Há limite inicial

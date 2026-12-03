@@ -107,3 +107,13 @@ it('cleans native orphan files at bootstrap and session clear without touching t
   await clearNativePdfCache()
   expect(native.remove).toHaveBeenCalledTimes(2)
 })
+
+it('exports studio JPEG without links or text and rejects non-image data', async () => {
+  const { shareNativeImage } = await import('./nativeFiles')
+  await expect(shareNativeImage(new File(['not an image'], 'fake.jpg', { type: 'image/jpeg' }))).rejects.toMatchObject({ reason: 'invalid' })
+  expect(native.write).not.toHaveBeenCalled()
+  const bytes = new Uint8Array([255,216,255,224,0,1])
+  await shareNativeImage(new File([bytes], '../../produto.jpg', { type: 'image/jpeg' }))
+  expect(native.write.mock.calls[0]![0].path).toMatch(/\/produto.jpg$/)
+  expect(native.share).toHaveBeenCalledExactlyOnceWith({ files: ['file:\/\/\/private/cache/receipt.pdf'] })
+})

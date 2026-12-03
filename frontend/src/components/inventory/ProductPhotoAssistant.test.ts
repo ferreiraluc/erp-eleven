@@ -28,12 +28,12 @@ async function review() {
 }
 beforeEach(() => {
   native.enabled = false; native.valid = true; native.select.mockResolvedValue([])
-  mock.photoStatus.mockResolvedValue({ editing_available: true, model: 'gpt-image-1-mini' })
+  mock.photoStatus.mockResolvedValue({ editing_available: true, model: 'gpt-image-2.6-sunburst' })
   mock.preparePhoto.mockResolvedValue('data:image/jpeg;base64,original')
   mock.catalogForStorage.mockResolvedValue('data:image/jpeg;base64,stored')
   mock.cutoutPhoto.mockResolvedValue('data:image/jpeg;base64,cutout')
   mock.analyzePhoto.mockResolvedValue({ name: 'Camiseta azul', brand: '', size: '', category: 'Camisetas', color: 'Azul', description: '', single_product: true, brand_evidence: '', size_evidence: '' })
-  mock.generateCatalog.mockResolvedValue({ image: 'data:image/jpeg;base64,generated', model: 'gpt-image-1-mini', estimated_cost_usd: 0.006 })
+  mock.generateCatalog.mockResolvedValue({ image: 'data:image/jpeg;base64,generated', model: 'gpt-image-2.6-sunburst', estimated_cost_usd: 0.006 })
 })
 afterEach(() => { app?.unmount(); root?.remove(); vi.clearAllMocks() })
 it('opens the native camera explicitly and keeps gallery as a separate choice without starting AI', async () => {
@@ -148,5 +148,5 @@ it('edits an existing image without uploading and still requires explicit paid c
   button('Remover fundo · grátis').click(); await nextTick(); await nextTick()
   expect(mock.cutoutPhoto).toHaveBeenCalledWith(image, expect.any(AbortSignal))
   button('Gerar 1 imagem com créditos').click(); await nextTick(); await nextTick()
-  expect(mock.generateCatalog).toHaveBeenCalledWith(image, expect.any(AbortSignal))
+  expect(mock.generateCatalog).toHaveBeenCalledWith(image, expect.any(AbortSignal), [])
 })

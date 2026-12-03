@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from ..services.ocr_images import MAX_ENCODED_LENGTH
 
@@ -10,6 +10,7 @@ class PhotoRequest(BaseModel):
 
 class PhotoEditRequest(PhotoRequest):
     confirmed: Literal[True]
+    references: list[Annotated[str, Field(max_length=MAX_ENCODED_LENGTH)]] = Field(default_factory=list, max_length=4)
 
 
 class ProductPhotoResponse(BaseModel):
@@ -29,6 +30,7 @@ class ProductPhotoResponse(BaseModel):
 class PhotoEditResponse(BaseModel):
     image: str
     model: str
-    quality: Literal['low'] = 'low'
+    quality: str = 'high'
     requires_review: Literal[True] = True
     estimated_cost_usd: float | None = None
+    usage: dict[str, int] = Field(default_factory=dict)
