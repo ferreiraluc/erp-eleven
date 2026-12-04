@@ -504,3 +504,22 @@ Origem `ef7e6a26745684150302df56963903f2553d35c5`, FCM presente, mesmo certifica
 e assinatura v2/v3 verificada. APK: 45956154 bytes; SHA-256:
 `2f6db2f35f04dfbb1087cc6063041f8c9da18f2bf915cf567938bfb98bc5f30d`. Testes/lint/build Android e build iOS de simulador
 aprovados. Instalação física da 1.0.8 na loja ainda depende do aparelho.
+
+### Mobile 1.0.9 — fotos, grades e movimentações
+
+Android e projeto iOS passam para versão 1.0.9, build 10. A interface incorporada
+inclui o estúdio de fotos com instruções para geração, reaproveitamento de uma
+imagem entre produtos compatíveis, definição de foto principal e preservação das
+originais. Inclui também a ação **Editar**, movimentações individuais/em lote no
+mesmo modal e a gestão de grades em **Mais ações** do estoque.
+
+`mobile:check` confere a versão e o número de build do frontend incorporado contra
+Android e todas as configurações iOS, evitando publicar pacotes com versões
+divergentes. O Android deve ser gerado com Firebase habilitado e assinado com o
+certificado existente para atualizar o aplicativo instalado sem desinstalá-lo.
+O cache de consultas e as permissões de notificação existentes são preservados.
+
+Em 04/12/2026, Lucas confirmou que a assinatura Apple ainda não foi concluída.
+O projeto iOS acompanha as mesmas alterações, mas a compilação de simulador não
+é instalador para iPhone. `/download` mantém iOS como `pending_enrollment` até
+existirem assinatura, aparelhos cadastrados e pacote Ad Hoc validado.
