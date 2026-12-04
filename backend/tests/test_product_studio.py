@@ -336,5 +336,9 @@ def test_stored_detail_references_replace_generated_cover_as_generation_input(st
         calls.append((image, references)); return generated(**kwargs)
     monkeypatch.setattr(studio, 'edit_catalog', generate)
     assert studio.run_once(factory)
-    assert calls == [(refs[0], refs[1:])]
+    assert len(calls) == 1
+    from PIL import Image
+    import base64, io
+    images = [calls[0][0], *calls[0][1]]
+    assert [Image.open(io.BytesIO(base64.b64decode(image.data))).size for image in images] == [(201, 200), (202, 200)]
     assert client.get(f"/api/product-studio/jobs/{batch['jobs'][0]['id']}/references").json()['photos'] == refs
