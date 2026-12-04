@@ -3476,5 +3476,32 @@
   "Gerar fotos": [
     "Generar fotos",
     "Generate photos"
-  ]
+  ],
+  "Aplicar foto em produtos ou grade": ["Aplicar foto a productos o curva", "Apply photo to products or variant group"],
+  "Reutilize esta imagem aprovada, sem nova geração ou cobrança de IA.": ["Reutiliza esta imagen aprobada, sin otra generación ni cargo de IA.", "Reuse this approved image without another AI generation or charge."],
+  "Usar como": ["Usar como", "Use as"],
+  "Foto adicional": ["Foto adicional", "Additional photo"],
+  "Foto principal": ["Foto principal", "Primary photo"],
+  "Ao definir como principal, a foto anterior vai para as adicionais. Nenhuma foto será apagada.": ["Al elegirla como principal, la foto anterior pasa a las adicionales. No se elimina ninguna foto.", "When set as primary, the previous photo moves to the additional photos. No photo will be deleted."],
+  "Este produto": ["Este producto", "This product"],
+  "Toda a grade": ["Toda la curva", "Entire variant group"],
+  "Mesma cor da grade": ["Mismo color de la curva", "Same color in the group"],
+  "Esta grade ultrapassa 100 itens. Busque e selecione até 100 produtos por aplicação.": ["Esta curva tiene más de 100 artículos. Busca y selecciona hasta 100 productos por aplicación.", "This group has over 100 items. Search and select up to 100 products per application."],
+  "Buscar outros produtos": ["Buscar otros productos", "Find other products"],
+  "Conferir aplicação": ["Revisar aplicación", "Preview application"],
+  "Produtos que receberão a foto": ["Productos que recibirán la foto", "Products receiving the photo"],
+  "Há produtos de outra cor. Confira se esta mesma imagem representa todos os selecionados.": ["Hay productos de otro color. Revisa si esta imagen representa todos los seleccionados.", "Some products have a different color. Check that this image represents all selected products."],
+  "Itens sem espaço ou que já possuem a foto serão preservados.": ["Los artículos sin espacio o que ya tienen la foto se conservarán.", "Items without space or that already have the photo will be preserved."],
+  "Conferi os destinos e esta foto representa os produtos selecionados.": ["Revisé los destinos y esta foto representa los productos seleccionados.", "I checked the destinations and this photo represents the selected products."],
+  "Aplicar foto": ["Aplicar foto", "Apply photo"],
+  "Selecione até 100 produtos por aplicação.": ["Selecciona hasta 100 productos por aplicación.", "Select up to 100 products per application."],
+  "Foto aplicada em {count} produtos.": ["Foto aplicada a {count} productos.", "Photo applied to {count} products."],
+  "Receberá a foto": ["Recibirá la foto", "Will receive photo"],
+  "Já possui a foto": ["Ya tiene la foto", "Already has photo"],
+  "Galeria cheia · preservado": ["Galería llena · conservado", "Gallery full · preserved"],
+  "Sem foto principal · preservado": ["Sin foto principal · conservado", "No primary photo · preserved"],
+  "Aprove a imagem antes de aplicá-la a outros produtos.": ["Aprueba la imagen antes de aplicarla a otros productos.", "Approve the image before applying it to other products."],
+  "As fotos ou os produtos selecionados mudaram. Confira uma nova prévia.": ["Las fotos o los productos seleccionados cambiaron. Revisa una nueva vista previa.", "The selected photos or products changed. Review a new preview."],
+  "A prévia expirou. Confira os destinos novamente antes de aplicar.": ["La vista previa venció. Revisa los destinos antes de aplicar.", "The preview expired. Check the destinations again before applying."],
+  "Use as fotos reais como referência. Revise a imagem e escolha em quais produtos aplicá-la.": ["Usa las fotos reales como referencia. Revisa la imagen y elige a qué productos aplicarla.", "Use real photos as references. Review the image and choose which products to apply it to."]
 }

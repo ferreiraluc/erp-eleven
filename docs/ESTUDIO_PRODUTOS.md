@@ -22,6 +22,18 @@ O fluxo de venda, estoque e impressoras não é modificado.
    a cinco fotos. Se estiver cheia, a geração fica disponível para baixar no estúdio.
 6. **Aprovadas** organiza o banco de imagens. Baixar entrega JPEG; no app nativo usa
    o compartilhador de arquivos do aparelho, sem link `blob:` ou texto adicional.
+7. Na imagem aprovada, **Aplicar foto em produtos ou grade** permite escolher o
+   próprio produto, toda sua grade, a mesma cor da grade ou outros produtos pela
+   busca. A seleção continua entre páginas. Escolha **principal** ou **adicional**,
+   confira a prévia e confirme. A cópia não chama IA nem cobra outra geração.
+   Como principal, a foto anterior passa às adicionais; uma imagem já adicional
+   pode ser promovida sem duplicar. Galerias cheias são identificadas e preservadas,
+   sem excluir fotos. Produtos sem principal precisam da opção principal primeiro.
+   Cada aplicação suporta até 100 produtos e exige conferir cores diferentes.
+   Grades maiores devem ser divididas pela seleção manual, sem cópia parcial oculta.
+   Se fotos, nome, cor, tamanho ou vínculo de grade mudarem após a prévia, é preciso
+   conferir novamente. Repetir a mesma confirmação não reaplica a operação. As cópias
+   continuam identificadas como imagens de IA e não viram novas referências originais.
 
 O atalho de foto do cadastro também aceita várias referências, mantém a original
 como principal e adiciona a geração aprovada à galeria. Sua chamada antiga continua

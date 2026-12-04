@@ -7,13 +7,30 @@ from ...database import get_db
 from ...dependencies import require_role
 from ...models.inventory import Item
 from ...models.product_studio import ProductStudioBatch as Batch, ProductStudioJob as Job
-from ...schemas.product_studio import StudioPrepare, StudioConfirm, StudioReview
+from ...schemas.product_studio import StudioPrepare, StudioConfirm, StudioReview, StudioPhotoPreview, StudioPhotoApply
 from ...services import product_studio as studio
+from ...services import product_studio_photos as photos
 from ...services.product_photo import image_settings, PhotoError
 from ...services import product_media_onedrive as archive
 
 router = APIRouter()
 operator = require_role(['ADMIN', 'GERENTE'])
+
+
+@router.get('/jobs/{identity}/photo-targets')
+def photo_targets(identity: uuid.UUID, response: Response, db: Session = Depends(get_db), user=Depends(operator)):
+    response.headers['Cache-Control'] = 'no-store'
+    return photos.grade(db, identity)
+
+
+@router.post('/jobs/{identity}/photo-preview')
+def photo_preview(identity: uuid.UUID, request: StudioPhotoPreview, db: Session = Depends(get_db), user=Depends(operator)):
+    return photos.preview(db, identity, request, user)
+
+
+@router.post('/jobs/{identity}/apply-photo')
+def apply_photo(identity: uuid.UUID, request: StudioPhotoApply, db: Session = Depends(get_db), user=Depends(operator)):
+    return photos.apply(db, identity, request, user)
 
 
 @router.get('/status')

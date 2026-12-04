@@ -28,6 +28,7 @@ def queue(pg, monkeypatch):
     Base.metadata.create_all(isolated, tables=[model.__table__ for model in (Usuario,Vendedor,Supplier,Item,AuditEvent)])
     with isolated.begin() as conn:
         upgrade(conn, 'g5p6q7r8s9t0_product_image_studio.py')
+        upgrade(conn, 'h6q7r8s9t0u1_studio_photo_lookup.py')
     factory = sessionmaker(bind=isolated, autoflush=False)
     user_id, item_id = uuid.uuid4(), uuid.uuid4()
     with factory() as db:
@@ -95,3 +96,34 @@ def test_concurrent_identical_previews_keep_one_batch(queue):
         return draft(factory,user_id,item_id,key)['id']
     with ThreadPoolExecutor(2) as pool: assert len(set(pool.map(prepare,range(2)))) == 1
     with factory() as db: assert db.query(Batch).count() == db.query(Job).count() == 1
+
+
+def test_concurrent_photo_replication_applies_once_and_keeps_original(queue, monkeypatch):
+    from app.services import product_studio_photos as photos
+    from app.schemas.product_studio import StudioPhotoPreview, StudioPhotoApply
+    factory,user_id,item_id = queue
+    batch = draft(factory,user_id,item_id)
+    with factory() as db:
+        studio.start(db,uuid.UUID(batch['id']),db.get(Usuario,user_id))
+    monkeypatch.setattr(studio,'edit_catalog',generated)
+    assert studio.run_once(factory)
+    with factory() as db:
+        job = db.query(Job).one()
+        job_id = job.id
+        studio.review(db,job_id,StudioReview(confirmed=True,decision='approve',details_checked=True,source_version=job.source_version),db.get(Usuario,user_id))
+        preview = photos.preview(db,job_id,StudioPhotoPreview(item_ids=[item_id],placement='primary'),db.get(Usuario,user_id))
+        indexes = sa.inspect(db.bind).get_indexes('product_studio_jobs')
+        assert any(index['name']=='ix_product_studio_gallery_sha256' for index in indexes)
+    barrier = Barrier(2)
+    def apply(_):
+        with factory() as db:
+            user=db.get(Usuario,user_id); barrier.wait(timeout=5)
+            return photos.apply(db,job_id,StudioPhotoApply(confirmed=True,preview_token=preview['preview_token']),user)
+    with ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(apply,range(2)))
+    assert sorted(result['already_applied'] for result in results)==[False,True]
+    with factory() as db:
+        item=db.get(Item,item_id)
+        assert item.additional_images==[picture()]
+        assert item.image_data!=picture()
+        assert db.query(AuditEvent).filter(AuditEvent.entity=='product_studio_photo').count()==1

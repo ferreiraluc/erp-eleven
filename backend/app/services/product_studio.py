@@ -58,10 +58,11 @@ def ensure_enabled():
 
 
 def original_photos(db, item):
+    photos = [photo for photo in [item.image_data, *(item.additional_images or [])] if photo]
+    # Replicated studio photos are still AI outputs, not new original references.
     generated = {row[0] for row in db.query(Job.gallery_sha256).filter(
-        Job.item_id == item.id, Job.gallery_sha256.isnot(None)).all()}
-    return [photo for photo in [item.image_data, *(item.additional_images or [])]
-            if photo and digest(photo) not in generated]
+        Job.gallery_sha256.in_([digest(photo) for photo in photos])).all()}
+    return [photo for photo in photos if digest(photo) not in generated]
 
 
 def source(db, item):
