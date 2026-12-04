@@ -14,6 +14,8 @@ export interface StudioJob {
     category: string
     size: string
     inventory_code: string
+    instructions?: string
+    targets?: StudioPhotoTarget[]
   }
   reference_count: number
   estimated_usd: number
@@ -54,6 +56,8 @@ export interface StudioDraft {
   budget_usd: number
   references: string[]
   regenerate: boolean
+  group_variants?: boolean
+  instructions?: string
 }
 export interface StudioBatchSummary {
   id: string

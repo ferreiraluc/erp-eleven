@@ -190,6 +190,18 @@ describe('Bulk photo editing with the shared photo assistant', () => {
     expect(state.draft['white-m'].operation).toBe('add')
   })
 
+  it('stages one edited image as primary for a color group, preserving the operation for all recipients', async () => {
+    const { state } = await mount({ scope: 'color:branco' })
+    await chooseDropdown(root.querySelector('button[aria-label="Operação da foto"]'), 'primary')
+    await open(); await useCutout()
+    expect(photos.cutoutPhoto).toHaveBeenCalledTimes(1)
+    expect(Object.keys(state.draft)).toEqual(['white-s', 'white-m'])
+    expect(state.draft['white-s']).toEqual(state.draft['white-m'])
+    expect(state.draft['white-s'].operation).toBe('primary')
+    expect(state.draft['blue-s']).toBeUndefined()
+    expect(api.batchEdit).not.toHaveBeenCalled()
+  })
+
   it('cancels after preview without applying the edited photo or losing prepared photos', async () => {
     const { state, updates, busy } = await mount({ draft: { 'blue-s': oldPhoto } })
     await open()

@@ -46,7 +46,7 @@ def catalog(request: PhotoEditRequest, response: Response, current_user: Usuario
             raise OcrImageError('too_large')
     except OcrImageError:
         raise HTTPException(422, 'invalid_image') from None
-    digest = hashlib.sha256(''.join(photo.data for photo in references).encode()).hexdigest()
-    operation = 'catalog' if not references else 'catalog:' + digest
+    digest = hashlib.sha256((''.join(photo.data for photo in references) + '\0' + request.instructions).encode()).hexdigest()
+    operation = 'catalog' if not references and not request.instructions else 'catalog:' + digest
     return process(request, response, current_user, operation,
-                   lambda image: product_photo.edit_catalog(image, references) if references else product_photo.edit_catalog(image))
+                   lambda image: product_photo.edit_catalog(image, references, instructions=request.instructions) if request.instructions else product_photo.edit_catalog(image, references) if references else product_photo.edit_catalog(image))

@@ -2,6 +2,7 @@
     <details class="more-actions" @keydown.esc="($event.currentTarget as HTMLDetailsElement).open = false">
       <summary class="erp-button erp-button--secondary erp-button--sm" :class="{ 'actions-icon': compact }" :aria-label="tr('Mais ações')"><span v-if="!compact">{{ tr('Mais ações') }} <span aria-hidden="true">▾</span></span><span v-else aria-hidden="true">•••</span></summary>
       <div class="more-actions-menu" @click="($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
+    <button v-if="readOnly || ['ADMIN', 'GERENTE'].includes(auth.userRole)" type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" @click="!readOnly && emit('open-grades')">{{ tr('Editar grades') }}</button>
     <button v-if="readOnly || ['ADMIN', 'GERENTE'].includes(auth.userRole)" type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" @click="!readOnly && $router.push('/inventory/studio')">{{ tr('Estúdio de produtos') }}</button>
     <button v-if="readOnly || ['ADMIN', 'GERENTE'].includes(auth.userRole)" type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" :title="readOnly ? tr('Acesso de consulta') : undefined" @click="!readOnly && $router.push('/inventory/replenishment')"><PackageCheck aria-hidden="true" />{{ tr('Reposição') }}</button>
     <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" :title="readOnly ? tr('Acesso de consulta') : undefined" @click="!readOnly && $router.push('/inventory/labels')">{{ tr('Etiquetas de produtos') }}</button>
@@ -31,6 +32,7 @@ import { diagnosticsMessages } from '@/components/inventory/diagnosticsMessages'
 
 defineProps<{ isOwner: boolean; diagnosticsOpen: boolean; compact?: boolean; readOnly?: boolean }>()
 const emit = defineEmits<{
+  'open-grades': []
   'open-deleted': []
   'toggle-diagnostics': []
   'open-labels': []

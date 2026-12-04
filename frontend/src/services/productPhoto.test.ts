@@ -22,9 +22,9 @@ describe('Product photo API transport', () => {
     http.get.mockResolvedValue({ data: { editing_available: true } })
     http.post.mockResolvedValue({ data: {} })
     const signal = new AbortController().signal
-    await photoStatus(); await analyzePhoto('image', signal); await generateCatalog('image', signal, ['close-up'])
+    await photoStatus(); await analyzePhoto('image', signal); await generateCatalog('image', signal, ['close-up'], 'Preservar a placa; fundo claro')
     expect(http.get).toHaveBeenCalledWith('/api/product-photo/status')
     expect(http.post).toHaveBeenCalledWith('/api/product-photo/analyze', { image: 'image' }, expect.objectContaining({ signal }))
-    expect(http.post).toHaveBeenCalledWith('/api/product-photo/catalog', { image: 'image', references: ['close-up'], confirmed: true }, expect.objectContaining({ signal, timeout: 305000 }))
+    expect(http.post).toHaveBeenCalledWith('/api/product-photo/catalog', { image: 'image', references: ['close-up'], instructions: 'Preservar a placa; fundo claro', confirmed: true }, expect.objectContaining({ signal, timeout: 305000 }))
   })
 })

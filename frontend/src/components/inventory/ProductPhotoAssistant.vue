@@ -16,6 +16,8 @@
           <p v-if="busy" class="photo-status" role="status" aria-live="polite">{{ t(busy) }}</p>
           <p v-if="error || nativeError" class="photo-error" role="alert">{{ nativeError || t(error) }}</p>
           <section class="photo-tools" :aria-label="t('generate')">
+            <label class="photo-brief">{{ tr('Orientações para a imagem') }}<textarea v-model="instructions" rows="3" maxlength="1000" :disabled="!!busy || editAttempted" :placeholder="tr('Ex.: destacar o logo e a textura; fundo claro. Para outra cor, descreva a variação desejada.')" /></label>
+            <p class="photo-hint">{{ tr('Variações de cor são simulações. Confira a peça real antes de aplicar a foto ao catálogo.') }}</p>
             <p v-if="!original" class="photo-hint">{{ t('chooseForHanger') }}</p>
             <div class="photo-actions">
               <button type="button" class="erp-button erp-button--primary erp-button--sm" :disabled="!original || !!busy || editAttempted || !editingAvailable" @click="confirmPaid = true">{{ t('generate') }}</button>
@@ -75,6 +77,9 @@ import { prepareGalleryFile } from '@/services/productGallery'
 import { nativePhotoErrorText, nativePhotoSession, selectNativePhotos, usesNativePhotos, type NativePhotoSource } from '@/services/nativePhotos'
 import { analyzePhoto, catalogForStorage, cutoutPhoto, generateCatalog, photoError, photoStatus, preparePhoto,
   type ProductPhotoFields, type ProductPhotoResult } from '@/services/productPhoto'
+import { useInventoryI18n } from './i18n'
+const { tr } = useInventoryI18n()
+const instructions = ref('')
 const { t } = useI18n({ useScope: 'local', messages: productPhotoMessages })
 const props = withDefaults(defineProps<{ draft?: boolean; photoOnly?: boolean; applyHint?: string; open?: boolean; startWithHanger?: boolean; initialImage?: string }>(), { draft: false, photoOnly: false, open: true, startWithHanger: false })
 const emit = defineEmits<{ (event: 'close'): void; (event: 'result', value: ProductPhotoResult): void }>()
@@ -196,7 +201,7 @@ async function generate() {
   if (busy.value || editAttempted.value || !confirmPaid.value || !original.value || !editingAvailable.value) return
   busy.value = 'generating'; error.value = ''; nativeError.value = ''; reviewed.value = false; editAttempted.value = true; confirmPaid.value = false
   try {
-    const result = await generateCatalog(original.value, controller.signal, references.value)
+    const result = await generateCatalog(original.value, controller.signal, references.value, instructions.value)
     if (alive) { hanger.value = result.image; selected.value = 'hanger'; cost.value = result.estimated_cost_usd }
   } catch (e) { if (alive) error.value = photoError(e) } finally { if (alive) busy.value = '' }
 }
@@ -213,6 +218,8 @@ async function apply() {
 </script>
 
 <style scoped>
+.photo-brief { display: grid; gap: .4rem; font-size: .85rem; }
+.photo-brief textarea { width: 100%; box-sizing: border-box; padding: .7rem; border: 1px solid #cbd5e1; border-radius: 10px; }
 .photo-references figure{position:relative;margin:0}.photo-references figure img{width:64px;height:64px;object-fit:contain;border:1px solid #e2e8f0;border-radius:8px}.photo-references figure button{position:absolute;top:0;right:0;background:white;border-radius:50%;width:24px;height:24px}
 .photo-overlay{position:fixed;inset:0;background:#0f172a99;z-index:12000;display:flex;align-items:center;justify-content:center;padding:20px}
 .photo-workspace.photo-workspace--only{grid-template-columns:minmax(0,1fr)}

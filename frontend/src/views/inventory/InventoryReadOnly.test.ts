@@ -47,8 +47,8 @@ describe('reseller inventory consultation', () => {
     button('Selecionar').click(); await flush()
     root.querySelector<HTMLElement>('[data-item-id="item-a"]')!.click(); await flush()
     expect(root.querySelector('.sel-count')?.textContent).toContain('1')
-    for (const text of ['Imprimir lista', 'Imprimir etiquetas', 'Vincular a lote', '+ Grades']) expect(button(text)?.disabled).toBe(true)
-    for (const action of ['openCreate','openBulkEdit','openBulkTransfer','openBulkDelete','confirmGroup']) await state[action]()
+    for (const text of ['Imprimir lista', 'Imprimir etiquetas', 'Vincular a lote', 'Editar grades']) expect(button(text)?.disabled).toBe(true)
+    for (const action of ['openCreate','openBulkEdit','openBulkTransfer','openBulkDelete','openGradesWorkspace']) await state[action]()
     await state.removeItemFromGroup(item.id, 'Grade')
     await flush()
     expect(root.querySelector('.modal-container, .gmodal')).toBeNull()
@@ -83,7 +83,7 @@ describe('reseller inventory consultation', () => {
 
   it('guards stock mutations even if submission is invoked directly, without emitting success', async () => {
     const saved = vi.fn(), state = await mount(MovementModal, { item, readOnly: true, onSaved: saved })
-    await state.handleSubmit(); state.batchMode = true; await state.handleSubmit()
+    await state.submit(); await state.submit()
     expect(api.createMovement).not.toHaveBeenCalled(); expect(api.createBatchMovement).not.toHaveBeenCalled(); expect(saved).not.toHaveBeenCalled()
   })
 })

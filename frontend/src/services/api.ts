@@ -797,7 +797,7 @@ export const inventoryAPI = {
     brand?: string
     category?: string
     image_data?: string
-    image_groups?: Array<{ item_ids: string[]; image_data: string; operation?: 'replace' | 'add' }>
+    image_groups?: Array<{ item_ids: string[]; image_data: string; operation?: 'replace' | 'add' | 'primary' }>
     cost_price?: number | null
     sale_price?: number | null
     currency?: string
@@ -834,6 +834,9 @@ export const inventoryAPI = {
 
   getAlertsSummary: (): Promise<AlertSummary> =>
     api.get('/api/inventory/alerts/summary').then(res => res.data),
+
+  reviewedMovements: (data: ReviewedMovementBatch): Promise<{ count: number; already_applied: boolean }> =>
+    api.post('/api/inventory/movements/reviewed-batch', data).then(r => r.data),
 
   createMovement: (data: any): Promise<StockMovement> =>
     api.post('/api/inventory/movements', data).then(res => res.data),
@@ -1113,3 +1116,12 @@ export const pdvAPI = {
 }
 
 export default api
+
+export interface ReviewedMovementBatch {
+  request_key: string
+  confirmed: true
+  items: { item_id: string; movement_type: 'entry' | 'exit' | 'adjustment' | 'transfer'; quantity: number;
+    reason?: string; notes?: string; unit_cost?: number; location?: 'loja' | 'deposito'; location_from?: string; location_to?: string;
+    expected_loja: number; expected_deposito: number; expected_total: number;
+    expected_reserved_loja: number; expected_reserved_deposito: number }[]
+}

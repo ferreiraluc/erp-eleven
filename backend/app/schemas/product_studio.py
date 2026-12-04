@@ -17,6 +17,8 @@ class StudioPrepare(BaseModel):
     # One item's supplementary references; never shared blindly across a batch/colors.
     references: list[str] = Field(default_factory=list, max_length=4)
     regenerate: bool = False
+    group_variants: bool = True
+    instructions: str = Field(default="", max_length=1000)
 
     @model_validator(mode='after')
     def valid_selection(self):

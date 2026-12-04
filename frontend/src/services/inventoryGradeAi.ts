@@ -57,7 +57,7 @@ export const inventoryGradeAi = {
       item_ids: string[]
       target_group_key?: string
       new_group_name?: string
-      expected_versions: Record<string, string>
+      expected_versions?: Record<string, string>
     },
     signal?: AbortSignal,
   ) =>

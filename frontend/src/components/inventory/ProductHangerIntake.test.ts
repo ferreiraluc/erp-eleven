@@ -43,7 +43,7 @@ describe('Hanger image in unified intake', () => {
     expect(button('Gerar 1 imagem com créditos').disabled).toBe(false)
     expect(mock.generateCatalog).not.toHaveBeenCalled()
     await click('Gerar 1 imagem com créditos')
-    expect(mock.generateCatalog).toHaveBeenCalledWith('data:image/jpeg;base64,original', expect.any(AbortSignal), [])
+    expect(mock.generateCatalog).toHaveBeenCalledWith('data:image/jpeg;base64,original', expect.any(AbortSignal), [], '')
     expect(button('Adicionar à conferência').disabled).toBe(true)
     await approvePhoto(); await click('Adicionar à conferência')
     expect(root.querySelector('.intake-thumbnail')?.getAttribute('src')).toBe('data:image/jpeg;base64,original')

@@ -14,7 +14,8 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from PIL import Image
-from sqlalchemy import func, text
+from sqlalchemy import func, text, or_
+from sqlalchemy.orm import load_only
 
 from ..config import settings
 from ..database import SessionLocal
@@ -23,6 +24,10 @@ from ..models.inventory import Item
 from ..models.product_studio import ProductStudioBatch as Batch, ProductStudioJob as Job
 from ..models.usuario import Usuario
 from .access_policy import is_reseller
+from .inventory_grade_management import same_model, model_name
+from .inventory_taxonomy import key as facet_key
+from .inventory_search import text_key
+from .inventory_colors import color_key
 from .ocr_images import OcrImageError, prepare_label_image
 from .product_photo import PhotoError, edit_catalog, image_settings
 from .user_audit import bind_actor
@@ -109,6 +114,14 @@ def pending_query(db, styles=('hanger', 'ghost')):
                                    Item.image_data.isnot(None), Item.image_data != '', completed < len(styles))
 
 
+def generation_key(item, grouped=True):
+    if not grouped or not item.group_key or not color_key(item.color):
+        return digest('item:' + str(item.id))
+    return digest(json.dumps([item.group_key, text_key(model_name(item.name, item.size, item.color)),
+        facet_key(item.brand, 'brand'), facet_key(item.category, 'category'),
+        text_key(item.unit), color_key(item.color)], ensure_ascii=False))
+
+
 def prepare(db, request, user):
     model, quality = ensure_enabled()
     payload_hash = digest(request.model_dump_json())
@@ -125,8 +138,23 @@ def prepare(db, request, user):
     if db.query(Batch.id).filter(Batch.user_id == user.id, Batch.status == 'draft').count() >= 5:
         raise HTTPException(409, 'too_many_drafts')
     capacity = min(100, int(request.budget_usd / RESERVE_USD))
+    # Keep only small keys in memory; no generated images or galleries are read.
+    completed = {(row[0], row[1]) for row in db.query(Job.product_snapshot['generation_key'].as_string(), Job.style)
+                 .filter(Job.status.in_(ACTIVE), Job.style.in_(request.styles)).all() if row[0]}
     if request.next_missing:
-        ids = [row[0] for row in pending_query(db, request.styles).order_by(Item.created_at.desc(), Item.id).limit(capacity // len(request.styles)).all()]
+        ids = []
+        eligible_keys = set()
+        candidates = db.query(Item).options(load_only(Item.id, Item.name, Item.size, Item.color,
+            Item.brand, Item.category, Item.unit, Item.group_key)).filter(Item.id.in_(pending_query(db, request.styles)))
+        for candidate in candidates.order_by(Item.created_at.desc(), Item.id).yield_per(200):
+            key = generation_key(candidate, request.group_variants)
+            needed = {(key, style) for style in request.styles if (key, style) not in completed}
+            if not needed:
+                continue
+            if len(eligible_keys | needed) > capacity or len(ids) >= 100:
+                break
+            eligible_keys |= needed
+            ids.append(candidate.id)
     else:
         ids = request.item_ids
     if not ids:
@@ -137,23 +165,40 @@ def prepare(db, request, user):
     db.add(batch)
     db.flush()
     count = 0
-    for identity in ids:
-        item = db.query(Item).filter(Item.id == identity, Item.deleted_at.is_(None)).first()
-        if not item:
-            raise HTTPException(409, 'product_unavailable')
+    # Only established families with the same model/facets and known color can
+    # share a render. Similar names alone do not prove product identity.
+    selected = db.query(Item).options(load_only(Item.id, Item.name, Item.size, Item.color, Item.brand, Item.category, Item.unit, Item.group_key, Item.inventory_code, Item.sku_internal)).filter(Item.id.in_(ids), Item.deleted_at.is_(None)).order_by(Item.created_at, Item.id).all()
+    if len(selected) != len(ids):
+        raise HTTPException(409, 'product_unavailable')
+    families = []
+    for item in selected:
+        family = next((group for group in families if request.group_variants and item.group_key
+            and group[0].group_key == item.group_key and color_key(item.color)
+            and color_key(group[0].color) == color_key(item.color) and same_model(group[0], item)), None)
+        if family is None:
+            families.append([item])
+        else:
+            family.append(item)
+    for family in families:
+        item = family[0]
         photos, metadata, version = source(db, item)
         if not photos:
             raise HTTPException(422, 'product_without_photo')
         # Extra close-ups take precedence after the primary reference, up to 5.
         photos = [photos[0], *request.references, *photos[1:]][:5]
-        snapshot = {**metadata, 'inventory_code': item.inventory_code or item.sku_internal,
-                    'size': item.size, 'reference_hashes': [digest(p) for p in photos]}
+        render_key = generation_key(item, request.group_variants)
+        snapshot = {**metadata, 'generation_key': render_key, 'inventory_code': item.inventory_code or item.sku_internal,
+                    'size': item.size, 'reference_hashes': [digest(p) for p in photos],
+                    'instructions': request.instructions.strip(),
+                    'targets': [{'id': str(row.id), 'name': row.name, 'color': row.color, 'size': row.size,
+                                 'inventory_code': row.inventory_code or row.sku_internal, 'group_key': row.group_key}
+                                for row in family]}
         for style in request.styles:
             exists = db.query(Job.id).filter(Job.item_id == item.id, Job.style == style,
                                            Job.status.in_(ACTIVE)).first()
-            if exists and not request.regenerate:
+            if (exists or (render_key, style) in completed) and not request.regenerate:
                 continue
-            if db.query(Job.id).filter(Job.item_id == item.id, Job.style == style,
+            if db.query(Job.id).filter(or_(Job.item_id == item.id, Job.product_snapshot['generation_key'].as_string() == render_key), Job.style == style,
                                      Job.status.in_(('queued', 'generating'))).first():
                 raise HTTPException(409, 'product_in_progress')
             count += 1
@@ -163,6 +208,7 @@ def prepare(db, request, user):
                        product_snapshot=snapshot, reference_count=len(photos), style=style,
                        references=request.references or None,
                        reference_bytes=sum(len(p) for p in request.references), estimated_usd=RESERVE_USD, status='draft'))
+        db.expire(item, ['image_data', 'additional_images'])
     if not count:
         raise HTTPException(422, 'already_generated')
     batch.estimated_usd = RESERVE_USD * count
@@ -190,7 +236,7 @@ def start(db, identity, user):
         raise HTTPException(409, 'storage_limit')
     # Serialize all starts; two drafts must not dispatch the same product/style twice.
     for job in db.query(Job).filter(Job.batch_id == batch.id).all():
-        if db.query(Job.id).filter(Job.item_id == job.item_id, Job.style == job.style,
+        if db.query(Job.id).filter(or_(Job.item_id == job.item_id, Job.product_snapshot['generation_key'].as_string() == job.product_snapshot.get('generation_key', 'legacy:' + str(job.item_id))), Job.style == job.style,
                 Job.batch_id != batch.id, Job.status.in_(('queued', 'generating'))).first():
             raise HTTPException(409, 'product_in_progress')
         job.status = 'queued'
@@ -312,10 +358,11 @@ def run_once(factory=None):
             return False
         job.status, job.started_at, job.claim_token = 'generating', now(), uuid.uuid4()
         identity, claim, model, quality, style = job.id, job.claim_token, batch.model, batch.quality, job.style
+        instructions = job.product_snapshot.get('instructions', '')
         db.commit()
     try:
         refs = [prepare_label_image(photo) for photo in photos]
-        result = edit_catalog(refs[0], refs[1:], style=style, model=model, quality=quality, metadata=metadata)
+        result = edit_catalog(refs[0], refs[1:], style=style, model=model, quality=quality, metadata=metadata, **({'instructions': instructions} if instructions else {}))
         raw = compress_image(base64.b64decode(result.image.split(',', 1)[1], validate=True))
         thumb = data_url(compress_image(raw, edge=280, limit=35_000))
         status, error = 'review', None

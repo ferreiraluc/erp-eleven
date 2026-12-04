@@ -10,9 +10,9 @@ export interface ProductPhotoResult extends ProductPhotoFields { image_data: str
 export const photoStatus = async () => (await api.get<{ editing_available: boolean; model: string }>('/api/product-photo/status')).data
 export const analyzePhoto = async (image: string, signal: AbortSignal) =>
   (await api.post<ProductPhotoAnalysis>('/api/product-photo/analyze', { image }, { signal, timeout: 45000 })).data
-export const generateCatalog = async (image: string, signal: AbortSignal, references: string[] = []) =>
+export const generateCatalog = async (image: string, signal: AbortSignal, references: string[] = [], instructions = '') =>
   (await api.post<{ image: string; model: string; estimated_cost_usd: number | null }>(
-    '/api/product-photo/catalog', { image, references, confirmed: true }, { signal, timeout: 305000 })).data
+    '/api/product-photo/catalog', { image, references, instructions, confirmed: true }, { signal, timeout: 305000 })).data
 
 export function photoError(error: unknown): string {
   const value = error as { response?: { data?: { detail?: unknown } } }

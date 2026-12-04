@@ -62,6 +62,9 @@
               ></label
             >
           </div>
+          <label class="studio-brief">{{ tr('Orientações para a imagem') }}<textarea v-model="instructions" rows="3" maxlength="1000" :disabled="busy" :placeholder="tr('Ex.: destacar o logo e a textura; fundo claro. Para outra cor, descreva a variação desejada.')" /></label>
+          <p class="muted">{{ tr('Variações de cor são simulações. Confira a peça real antes de aplicar a foto ao catálogo.') }}</p>
+          <label class="check-line"><input v-model="groupVariants" type="checkbox" :disabled="busy" />{{ tr('Uma geração por modelo e cor da mesma grade, para replicar nos tamanhos selecionados.') }}</label>
           <label class="budget-label"
             >{{ tr('Orçamento do lote · US$')
             }}<input
@@ -194,6 +197,7 @@
               </button>
             </p>
           </details>
+          <button class="erp-button erp-button--secondary" :disabled="busy || !selected.size || selected.size > 100" @click="managePhotos">{{ tr('Editar e unificar fotos selecionadas') }}</button>
           <section v-if="selected.size === 1" class="references-panel">
             <h3>{{ tr('Mais detalhes deste produto') }}</h3>
             <p class="muted">
@@ -235,7 +239,7 @@
             :disabled="!canPrepare || !selected.size"
             @click="prepare(false)"
           >
-            {{ tr('Conferir lote selecionado') }} · {{ selected.size * styles.length }}
+            {{ tr('Conferir lote selecionado') }}
           </button>
         </section>
       </div>
@@ -266,7 +270,7 @@
               >{{ job.product.name
               }}<small
                 >{{ job.product.color }} · {{ styleLabel(job.style) }} · {{ job.reference_count }}
-                {{ tr('referências') }}</small
+                {{ tr('referências') }} · {{ job.product.targets?.length || 1 }} {{ tr('produtos para aplicar após revisão') }}</small
               ></span
             ><span>{{ stateLabel(job.status) }}</span>
             <p v-if="job.error_code" class="studio-error">{{ tr(studioError(job.error_code)) }}</p>
@@ -402,6 +406,7 @@
       hidden
       @change="addFiles"
     />
+    <BulkEditModal v-if="editingPhotos" :items="photoItems" initial-field="photo" @close="editingPhotos = false" @saved="photosSaved" />
     <Teleport to="body"
       ><div v-if="reviewJob" class="studio-overlay erp-dialog-backdrop" @click.self="closeReview">
         <section
@@ -512,6 +517,7 @@ import { Sparkles, Shirt, Frame, Image as ImageIcon } from 'lucide-vue-next'
 import { shareNativeImage, usesNativeFiles } from '@/services/nativeFiles'
 import { formatDateTime } from '@/utils/datetime'
 import ModuleHeader from '@/components/ModuleHeader.vue'
+import BulkEditModal from '@/components/inventory/BulkEditModal.vue'
 import StudioPhotoApply from '@/components/inventory/StudioPhotoApply.vue'
 import { vErpDialog } from '@/directives/erpDialog'
 import { useInventoryI18n } from '@/components/inventory/i18n'
@@ -566,9 +572,10 @@ const styleOptions: {
   },
 ]
 const tab = ref('create'),
-  styles = ref<StudioStyle[]>(['hanger', 'ghost']),
+  styles = ref<StudioStyle[]>(['hanger']),
   budget = ref(50),
   regenerate = ref(false)
+const instructions = ref(''), groupVariants = ref(true), editingPhotos = ref(false), photoItems = ref<InventoryItem[]>([])
 const status = ref<StudioStatus>(),
   batch = ref<StudioBatch | null>(null),
   history = ref<StudioBatchSummary[]>([])
@@ -722,6 +729,17 @@ async function loadBatch(id: string) {
     error.value = studioError(e)
   }
 }
+async function managePhotos() {
+  if (busy.value || !selected.value.size || selected.value.size > 100) return
+  busy.value = true; error.value = ''
+  try {
+    const values: InventoryItem[] = []
+    // Full originals are fetched only by the photo editor when needed.
+    for (const item of selected.value.values()) values.push(item)
+    photoItems.value = values; editingPhotos.value = true
+  } finally { busy.value = false }
+}
+async function photosSaved() { editingPhotos.value = false; await searchProducts(page.value); await refresh() }
 async function prepare(nextMissing: boolean) {
   if (!canPrepare.value) return
   busy.value = true
@@ -734,6 +752,8 @@ async function prepare(nextMissing: boolean) {
     budget_usd: budget.value,
     references: nextMissing ? [] : references.value,
     regenerate: regenerate.value,
+    instructions: instructions.value,
+    group_variants: groupVariants.value,
   }
   const signature = JSON.stringify(payload)
   if (preparation?.signature !== signature) preparation = { signature, key: crypto.randomUUID() }
@@ -939,6 +959,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.studio-brief { display: grid; gap: .4rem; margin: 1rem 0; }
+.studio-brief textarea { width: 100%; box-sizing: border-box; padding: .7rem; border: 1px solid #cbd5e1; border-radius: 10px; }
 .studio-page {
   background: #f7f9fc;
   min-height: 100dvh;
@@ -989,6 +1011,7 @@ small {
   overflow: auto;
 }
 .studio-tabs button {
+  border: 1px solid #d6deeb;
   border-radius: 999px;
   padding: 9px 17px;
   background: #fff;
@@ -1016,6 +1039,8 @@ small {
   gap: 13px;
   align-self: start;
 }
+.studio-settings > p { margin: 0; }
+.studio-brief textarea { font: inherit; }
 .style-options {
   display: grid;
   gap: 8px;

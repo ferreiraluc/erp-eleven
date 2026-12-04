@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, type App, type Component } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -8,7 +9,7 @@ import BulkEditModal from './BulkEditModal.vue'
 import { inventoryMessages, useInventoryI18n } from './i18n'
 import { chooseDropdown } from '@/test/dropdown'
 
-const api = vi.hoisted(() => ({ createMovement: vi.fn(), createBatchMovement: vi.fn(), transferBulk: vi.fn(),
+const api = vi.hoisted(() => ({ createMovement: vi.fn(), createBatchMovement: vi.fn(), transferBulk: vi.fn(), reviewedMovements: vi.fn(),
   batchEdit: vi.fn(), createItem: vi.fn(), updateItem: vi.fn(), createGrade: vi.fn(), getByBarcode: vi.fn() }))
 vi.mock('@/services/api', () => ({ inventoryAPI: { ...api, getItemPhotos: async () => ({ additional_images: [] }) }, ocrAPI: {} }))
 let app: App | undefined, container: HTMLDivElement
@@ -17,7 +18,7 @@ const item = { id: 'item-1', name: 'Loja', sku_internal: 'TEST-001', current_sto
 async function mount(component: Component, props: Record<string, unknown> = {}) {
   container = document.createElement('div'); document.body.append(container)
   const i18n = createI18n({ legacy: false, locale: 'pt', fallbackLocale: 'pt', messages: { pt: {}, es: {}, en: {} } })
-  app = createApp(component, props).use(i18n); app.mount(container); await nextTick()
+  app = createApp(component, props).use(createPinia()).use(i18n); app.mount(container); await nextTick()
   if (component === ItemFormModal && !props.item) { button('Conferir dados').click(); await nextTick() }
   return i18n
 }
@@ -40,7 +41,7 @@ async function reviewProduct() {
   checkbox.checked = true; checkbox.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
   button('Continuar para estoque').click(); await nextTick()
 }
-beforeEach(() => {
+beforeEach(() => { sessionStorage.clear();
   localStorage.clear(); api.createMovement.mockResolvedValue({}); api.transferBulk.mockResolvedValue({})
   api.createItem.mockResolvedValue(item); api.getByBarcode.mockResolvedValue([])
 })
@@ -63,25 +64,47 @@ describe('Inventory locale and movement contracts', () => {
     expect(container.textContent).toContain('Stock movement')
     button('Adjustment').click(); await nextTick()
     button('Warehouse').click(); await nextTick()
-    setInput(field('Quantity *'), '0')
-    button('Register').click(); await nextTick()
-    expect(api.createMovement).not.toHaveBeenCalled()
-    expect(container.textContent).toContain('A reason is required for adjustments')
+    setInput(container.querySelector('.movement-product input') as HTMLInputElement, '0'); await nextTick()
+    expect(button('Register').disabled).toBe(true)
     i18n.global.locale.value = 'es'; await nextTick()
-    expect(container.textContent).toContain('Se requiere motivo para el ajuste')
-    setInput(container.querySelector('input[placeholder="Motivo del movimiento..."]') as HTMLInputElement, 'Contagem local')
+    const reason = container.querySelector('.form-group input') as HTMLInputElement
+    setInput(reason, 'Contagem local'); await nextTick()
+    const check = container.querySelector('.checkbox-label input') as HTMLInputElement
+    check.checked = true; check.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
     button('Registrar').click(); await nextTick()
-    expect(api.createMovement).toHaveBeenCalledWith(expect.objectContaining({ movement_type: 'adjustment', quantity: 0, location: 'deposito', reason: 'Contagem local' }))
+    expect(api.reviewedMovements).toHaveBeenCalledWith(expect.objectContaining({ items: [expect.objectContaining({ movement_type: 'adjustment', quantity: 0, location: 'deposito', reason: 'Contagem local' })] }))
   })
 
   it('changes transfer labels without translating operational names or direction payload', async () => {
     const i18n = await mount(BulkTransferModal, { items: [item] })
     i18n.global.locale.value = 'en'; await nextTick()
-    expect(container.textContent).toContain('Selected items: 1')
-    expect(container.textContent).toContain('Units to transfer: 1')
-    expect(container.querySelector('.row-name')?.textContent).toBe('Loja')
-    button('Transfer').click(); await nextTick()
-    expect(api.transferBulk).toHaveBeenCalledWith(expect.objectContaining({ direction: 'deposito_to_loja', items: [{ item_id: 'item-1', quantity: 1 }] }))
+    expect(container.textContent).toContain('Stock movement · 1')
+    expect(container.querySelector('.item-name')?.textContent).toBe('Loja')
+    const check = container.querySelector('.checkbox-label input') as HTMLInputElement
+    check.checked = true; check.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
+    button('Register').click(); await nextTick()
+    expect(api.reviewedMovements).toHaveBeenCalledWith(expect.objectContaining({ items: [expect.objectContaining({ movement_type: 'transfer', location_from: 'deposito', location_to: 'loja', item_id: 'item-1', quantity: 1 })] }))
+  })
+
+  it('recovers a lost transfer response after reopening without changing the request or duplicating stock', async () => {
+    api.reviewedMovements.mockRejectedValueOnce(new Error('offline'))
+    await mount(BulkTransferModal, { items: [item, { ...item, id: 'item-2', name: 'Camisa M' }] })
+    const check = container.querySelector('.checkbox-label input') as HTMLInputElement
+    check.click(); await nextTick(); button('Registrar').click()
+    await vi.waitFor(() => expect(button('Recuperar confirmação').disabled).toBe(false))
+    const originalRequest = JSON.parse(JSON.stringify(api.reviewedMovements.mock.calls[0][0]))
+    expect(originalRequest.items).toHaveLength(2)
+    expect(container.querySelector('fieldset')?.disabled).toBe(true)
+    expect(sessionStorage.getItem('eleven:movement:pending:session')).not.toBeNull()
+    app?.unmount(); container.remove()
+    const saved = vi.fn()
+    api.reviewedMovements.mockResolvedValueOnce({ count: 2, already_applied: true })
+    await mount(MovementModal, { item: { ...item, stock_loja: 6, stock_deposito: 4 }, onSaved: saved })
+    expect(container.textContent).toContain('Confirmação pendente')
+    button('Recuperar confirmação').click()
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce())
+    expect(JSON.parse(JSON.stringify(api.reviewedMovements.mock.calls[1][0]))).toEqual(originalRequest)
+    expect(sessionStorage.getItem('eleven:movement:pending:session')).toBeNull()
   })
 
   it('preserves interpolation keys in all translations and formats numbers with reactive locale', async () => {
@@ -268,15 +291,15 @@ describe('Unknown balances remain unknown during product operations', () => {
 
   it('blocks a mixed transfer selection without inferring an unknown source from the total', async () => {
     await mount(BulkTransferModal, { items: [{ ...item, stock_deposito: null }, { ...item, id: 'known' }] })
-    expect(container.querySelector('.row-stock')?.textContent).toContain('Dep.: —')
-    expect((container.querySelector('.qty-input') as HTMLInputElement).disabled).toBe(true)
-    expect(button('Máximo disponível').disabled).toBe(true)
-    expect(button('Transferir').disabled).toBe(true)
-    button('Transferir').click(); await nextTick()
+    expect(container.querySelector('.item-stock-row')?.textContent).toContain('Depósito: —')
+    expect((container.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
+    expect((container.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
+    expect(button('Registrar').disabled).toBe(true)
+    button('Registrar').click(); await nextTick()
     expect(api.transferBulk).not.toHaveBeenCalled()
     button('Loja → Depósito').click(); await nextTick()
-    expect(container.querySelector('.row-stock')?.textContent).toContain('Loja: 5')
-    expect(button('Transferir').disabled).toBe(true)
+    expect(container.querySelector('.item-stock-row')?.textContent).toContain('Loja: 5')
+    expect(button('Registrar').disabled).toBe(true)
   })
 
   it('edits metadata while leaving all balance fields out of the item update', async () => {

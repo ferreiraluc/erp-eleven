@@ -6,7 +6,7 @@
     <div v-erp-dialog class="modal-container erp-dialog erp-dialog--lg">
       <div class="modal-header erp-dialog__header">
         <h2>
-          {{ tr('Editar Massivo') }} <span>({{ items.length }} {{ tr('itens)') }}</span>
+          {{ tr('Editar') }} <span>({{ items.length }} {{ tr('itens)') }}</span>
         </h2>
         <button
           type="button"
@@ -33,6 +33,7 @@
           v-model:photos="photoDraft"
           v-model:reason="stockReason"
           :items="baseline"
+          :initial-field="initialField"
           :brands="distinctBrands"
           :categories="distinctCategories"
           :disabled="saving"
@@ -76,6 +77,7 @@ import { hasKnownStock } from '@/services/inventoryStock'
 const { tr } = useInventoryI18n()
 const props = defineProps<{
   items: InventoryItem[]
+  initialField?: 'photo'
   distinctBrands?: string[]
   distinctCategories?: string[]
 }>()

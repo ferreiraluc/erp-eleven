@@ -245,7 +245,7 @@ async function toggleOpen() {
     // The source can be beyond the first 100 members of a large grade.
     if (!data.items.some((item) => item.id === props.job.item_id))
       gradeItems.value.push({ id: props.job.item_id, ...props.job.product })
-    chooseSource()
+    select(props.job.product.targets?.length ? props.job.product.targets : data.items.filter(item => item.id === props.job.item_id))
   } catch (e) {
     if (!disposed) error.value = studioError(e)
   } finally {

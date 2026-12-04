@@ -31,6 +31,23 @@ def validate_photo_additions(db, groups):
 
 def apply_photo_groups(db, groups, primary):
     for group in groups:
+        if group.operation == 'primary':
+            # Already locked by the editor. Read one gallery at a time, with a
+            # small explicit cap; ordinary replace/add keep their set-based path.
+            for identity in group.item_ids:
+                current, additional = db.query(Item.image_data, Item.additional_images).filter(Item.id == identity).one()
+                if current == group.image_data:
+                    continue
+                preserved = list(dict.fromkeys(photo for photo in [current, *(additional or [])]
+                                               if photo and photo != group.image_data))
+                if len(preserved) >= 5:
+                    raise HTTPException(422, 'Um dos produtos já tem 5 fotos. Libere espaço antes de definir uma nova principal; nenhuma foto foi removida.')
+                db.query(Item).filter(Item.id == identity).update({Item.image_data: group.image_data,
+                    Item.additional_images: preserved, Item.thumbnail_data: None, Item.thumbnail_ready: False}, synchronize_session=False)
+                if db.info.get('audit_enabled') and db.info.get('audit_actor'):
+                    record(db, 'update', 'inventory', entity='inventory_items', entity_id=str(identity),
+                           changes={'image_data': {'changed': True}, 'additional_images': {'changed': True}})
+            continue
         if group.operation == 'add':
             existing = Item.image_data.isnot(None) & (Item.image_data != '')
             gallery = _gallery_expression(db)

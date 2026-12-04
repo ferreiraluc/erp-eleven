@@ -54,7 +54,7 @@ const batch = {
   status: 'draft',
   model: 'fixture',
   quality: 'high',
-  styles: ['hanger', 'ghost'],
+  styles: ['hanger'],
   budget_usd: 50,
   estimated_usd: 4,
   actual_usd: 0,
@@ -125,7 +125,7 @@ it('keeps selection across pages and requires a reviewed paid preview before sta
   expect(mocks.prepare).toHaveBeenCalledWith(
     expect.objectContaining({
       item_ids: ['item-1', 'item-2'],
-      styles: ['hanger', 'ghost'],
+      styles: ['hanger'],
       budget_usd: 50,
     }),
   )
