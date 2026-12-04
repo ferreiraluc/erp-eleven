@@ -271,6 +271,12 @@ let generation = 0,
   alive = true,
   destinationGeneration = 0
 let destinationTimer: ReturnType<typeof setTimeout> | undefined
+// A later directory search must not turn a selected existing grade into a new one.
+const knownGroupKeys = new Set<string>()
+function setDirectory(entries: InventoryGradeDirectoryEntry[]) {
+  entries.forEach(group => knownGroupKeys.add(group.group_key))
+  groups.value = entries
+}
 const destinations = computed(() =>
   groups.value.map((g) => ({
     value: g.group_key,
@@ -302,7 +308,7 @@ async function load() {
         : Promise.resolve(null),
     ])
     if (alive && request === generation) {
-      groups.value = directory.groups
+      setDirectory(directory.groups)
       products.value = result?.items || []
     }
   } catch (e) {
@@ -315,11 +321,11 @@ async function load() {
 watch(destination, (value) => {
   if (destinationTimer) clearTimeout(destinationTimer)
   const request = ++destinationGeneration
-  if (groups.value.some((group) => group.group_key === value)) return
+  if (knownGroupKeys.has(value)) return
   destinationTimer = setTimeout(async () => {
     try {
       const result = await inventoryAPI.getGradeDirectory(value)
-      if (alive && request === destinationGeneration) groups.value = result.groups
+      if (alive && request === destinationGeneration) setDirectory(result.groups)
     } catch {
       if (alive && request === destinationGeneration)
         error.value = tr('Não foi possível buscar grades. Tente novamente.')
@@ -338,7 +344,7 @@ async function prepare() {
   try {
     preview.value = await inventoryGradeAi.preview({
       item_ids: [...selected.value.keys()],
-      ...(groups.value.some((g) => g.group_key === destination.value)
+      ...(knownGroupKeys.has(destination.value)
         ? { target_group_key: destination.value }
         : { new_group_name: destination.value.trim() }),
     })

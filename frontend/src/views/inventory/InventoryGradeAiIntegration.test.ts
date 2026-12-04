@@ -54,6 +54,16 @@ beforeEach(() => {
 afterEach(() => { app?.unmount(); app = undefined; root?.remove(); vi.unstubAllGlobals() })
 
 describe('Inventory AI entry and selection lifecycle', () => {
+  it('keeps an existing destination identity after refreshing directory results', async () => {
+    api.getGradeDirectory.mockResolvedValue({ groups: [{ group_key: 'existing-key', display_name: 'Camisa', member_count: 3 }] })
+    await mount(); await selectTwo(); button('Editar grades').click(); await flush()
+    const input = document.querySelector<HTMLInputElement>('.grade-destination input')!
+    input.value = 'existing-key'; input.dispatchEvent(new Event('input', { bubbles: true })); await flush()
+    api.getGradeDirectory.mockResolvedValue({ groups: [] })
+    document.querySelector<HTMLFormElement>('.grades-search')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); await flush()
+    button('Conferir vínculos').click(); await flush()
+    expect(grade.preview).toHaveBeenCalledWith({ item_ids: ['a', 'b'], target_group_key: 'existing-key' })
+  })
   it('organizes manually through a reviewed preview without running AI and keeps the inventory selection', async () => {
     await mount(); await selectTwo(); button('Editar grades').click(); await flush()
     const input = document.querySelector<HTMLInputElement>('.grade-destination input')!
