@@ -8,7 +8,7 @@ export interface ProductPhotoAnalysis extends ProductPhotoFields {
 }
 export interface GeneratedProductPhoto { color: string; image: string; original_color: boolean }
 export interface ProductPhotoResult extends ProductPhotoFields {
-  image_data: string; original_image?: string; generated_image?: string
+  image_data: string; original_image?: string; generated_image?: string; source_image?: string
   generated_images?: GeneratedProductPhoto[]; photo_references?: string[]
 }
 export const photoStatus = async () => (await api.get<{ editing_available: boolean; model: string }>('/api/product-photo/status')).data

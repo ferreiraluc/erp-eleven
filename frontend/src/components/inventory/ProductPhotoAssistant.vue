@@ -265,7 +265,7 @@ async function apply() {
     if (alive) {
       appliedImage = image_data
       emit('result', { ...fields, name: fields.name.trim(), image_data,
-        ...(referencePhotos ? { photo_references: referencePhotos } : {}),
+        ...(referencePhotos ? { photo_references: referencePhotos, source_image: original.value } : {}),
         ...(selected.value === 'hanger' ? { generated_image: image_data, generated_images: generated } : {}),
         ...(props.draft && selected.value !== 'original' ? { original_image: original.value } : {}) })
     }

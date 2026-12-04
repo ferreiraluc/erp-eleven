@@ -1340,7 +1340,10 @@ async function onProductPhotoResult(result: ProductPhotoResult) {
   galleryBusy.value = true
   try {
     const generated = result.generated_images || (result.generated_image ? [{ image: result.generated_image, color: result.color, original_color: true }] : [])
-    const primary = result.generated_image || result.image_data
+    // Saving extra details from the stored original must not demote the current generated cover.
+    const referencesOnly = !result.generated_image && !result.original_image && result.source_image &&
+      result.source_image === form.photo_references[0] && form.image_data
+    const primary = referencesOnly ? form.image_data : result.generated_image || result.image_data
     const original = result.photo_references?.[0]
     const preserved = [form.image_data, ...form.additional_images].filter(photo => photo && photo !== primary && photo !== result.original_image)
     if (generated.length && form.image_data && preserved.includes(form.image_data)) {

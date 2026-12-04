@@ -91,3 +91,24 @@ it('blocks saving on a failed gallery load and preserves the photos after retry'
   button('Atualizar').click(); await flush()
   expect(mock.update).toHaveBeenCalledWith('fixture', expect.objectContaining({ image_data: 'main', additional_images: undefined }))
 })
+
+
+it('keeps the generated cover when reopening its stored original to add detail references', async () => {
+  mock.photos.mockResolvedValue({ additional_images: ['original'], photo_references: ['original', 'saved-detail'] })
+  mountForm(); await flush(); button('Foto').click(); await flush()
+  button('Gerar foto no cabide').click(); await flush()
+  const editor = document.querySelector('.photo-dialog')!
+  expect(editor.querySelector('.photo-comparison img')?.getAttribute('src')).toBe('original')
+  expect(editor.querySelector('.reference-open img')?.getAttribute('src')).toBe('saved-detail')
+  const input = editor.querySelector<HTMLInputElement>('input[multiple]')!
+  Object.defineProperty(input, 'files', { configurable: true, value: [new File(['fixture'], 'new-detail.jpg', { type: 'image/jpeg' })] })
+  input.dispatchEvent(new Event('change')); await flush()
+  Array.from(editor.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Adicionar à conferência')!.click(); await flush()
+  button('Conferir dados').click(); await flush()
+  const review = root.querySelector<HTMLInputElement>('.intake-review-check input')!
+  review.checked = true; review.dispatchEvent(new Event('change')); await flush()
+  button('Atualizar').click(); await flush()
+  expect(mock.update).toHaveBeenCalledWith('fixture', expect.objectContaining({
+    image_data: 'main', photo_references: ['original', 'saved-detail', 'new-detail.jpg'],
+  }))
+})
