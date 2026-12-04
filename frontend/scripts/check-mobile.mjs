@@ -9,6 +9,14 @@ const result = spawnSync(process.execPath, ['scripts/check-build.mjs', 'dist-mob
 assert.equal(result.status, 0, 'Mobile bundle is incomplete')
 const build = JSON.parse(read('dist-mobile/mobile-build.json'))
 assert.equal(new URL(build.apiOrigin).protocol, 'https:')
+const androidBuild = read('android/app/build.gradle')
+assert.equal(androidBuild.match(/versionName\s+"([^"]+)"/)?.[1], build.version, 'Android and bundled frontend versions must agree')
+assert.equal(Number(androidBuild.match(/versionCode\s+(\d+)/)?.[1]), build.buildNumber, 'Android build number must match the bundle')
+const iosProject = read('ios/App/App.xcodeproj/project.pbxproj')
+for (const [setting, expected] of [['MARKETING_VERSION', build.version], ['CURRENT_PROJECT_VERSION', String(build.buildNumber)]]) {
+  const values = [...iosProject.matchAll(new RegExp(`${setting} = ([^;]+);`, 'g'))].map(match => match[1])
+  assert(values.length > 0 && values.every(value => value === expected), `iOS ${setting} must match the bundle in every configuration`)
+}
 const html = read('dist-mobile/index.html')
 assert(html.includes('viewport-fit=contain'), 'Native controls must stay inside the system safe area')
 assert(!html.includes('viewport-fit=cover'), 'Edge-to-edge needs a separate CSS inset owner; do not enable it silently')
