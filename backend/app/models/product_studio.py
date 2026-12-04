@@ -62,4 +62,5 @@ class ProductStudioJob(Base):
         Index('ix_product_studio_item', 'item_id', 'status'),
         Index('ix_product_studio_batch', 'batch_id', 'created_at'),
         Index('ix_product_studio_gallery_sha256', 'gallery_sha256'),
+        Index('ix_product_studio_generation', product_snapshot['generation_key'].as_string(), 'style', 'status'),
     )

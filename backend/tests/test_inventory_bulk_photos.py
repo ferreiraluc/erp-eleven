@@ -169,3 +169,32 @@ def test_add_initializes_empty_gallery(stock_app, gallery):
     with factory() as db:
         row = db.get(Item, uuid.UUID(ids[0]))
         assert row.image_data == original and row.additional_images == [new]
+
+
+def test_primary_promotion_preserves_photos_and_does_not_duplicate(stock_app):
+    factory, client, _ = stock_app
+    ids, original, extra = seed_photos(factory)
+    body = {'item_ids': ids[:2], 'image_groups': [{'item_ids': ids[:2], 'image_data': extra, 'operation': 'primary'}]}
+    for _ in range(2):
+        response = client.patch('/api/inventory/items/batch/photos', json=body)
+        assert response.status_code == 200, response.text
+    with factory() as db:
+        for identity in ids[:2]:
+            row = db.get(Item, uuid.UUID(identity))
+            assert row.image_data == extra and row.additional_images == [original]
+            assert row.current_stock == 5
+        assert db.get(Item, uuid.UUID(ids[2])).image_data == original
+
+
+def test_primary_promotion_does_not_evict_a_full_gallery(stock_app):
+    factory, client, _ = stock_app
+    ids, original, _ = seed_photos(factory)
+    with factory() as db:
+        row = db.get(Item, uuid.UUID(ids[1]))
+        row.additional_images = [picture('JPEG', (200 + n, 100)) for n in range(4)]
+        db.commit()
+    response = client.patch('/api/inventory/items/batch/photos', json={
+        'item_ids': ids[:2], 'image_groups': [{'item_ids': ids[:2], 'image_data': picture('JPEG', (250, 100)), 'operation': 'primary'}]})
+    assert response.status_code == 422, response.text
+    with factory() as db:
+        assert all(db.get(Item, uuid.UUID(i)).image_data == original for i in ids)

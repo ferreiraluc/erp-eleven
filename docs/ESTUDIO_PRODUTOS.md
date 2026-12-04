@@ -8,7 +8,7 @@ O fluxo de venda, estoque e impressoras não é modificado.
 
 1. Selecione produtos, inclusive de páginas diferentes, ou prepare o próximo lote
    do catálogo. O próximo lote completa estilos pendentes de produtos ativos com foto.
-2. Cabide e manequim invisível vêm selecionados. Boiserie é uma terceira opção:
+2. Cabide vem selecionado; manequim invisível pode ser escolhido. Boiserie é uma terceira opção:
    cabide sobre parede neutra com molduras. Calçados/acessórios usam apresentação
    de objeto compatível em vez de forçar um manequim.
 3. A principal e até quatro fotos adicionais são referências. Selecionando um único
@@ -139,3 +139,99 @@ permissão, preservação de estoque/principal, fila incerta, cancelamento, gale
 cheia, arquivo com checksum e redirects, e concorrência real PostgreSQL. A
 fidelidade visual do provedor requer revisão de fotografias reais: testes com
 provedor simulado não comprovam logos nem disponibilidade de créditos da conta.
+
+## Edição e reaproveitamento — 03/12/2026
+
+O estúdio inicia com **um estilo (cabide)**; manequim invisível e boiserie podem ser
+selecionados explicitamente. **Uma geração por modelo e cor da mesma grade** reúne
+os tamanhos selecionados com nome de modelo, marca, categoria, unidade e cor
+equivalentes. Azul/Blue podem compartilhar; azul/navy, modelos diferentes, cor não
+informada ou peças avulsas não são agrupados automaticamente. Desmarcar permite
+tratar cada cadastro individualmente. Cada estilo escolhido gera uma imagem,
+nunca uma imagem por tamanho do mesmo conjunto.
+
+A prévia mostra o número real de gerações, reserva e destinos por imagem. As
+novas gerações guardam uma chave de modelo/cor para evitar cobrar novamente pelo
+mesmo conjunto em outro lote. **Gerar nova versão** continua explícito; uma versão
+em fila/processamento impede iniciar outra do mesmo conjunto. Gerações anteriores
+à introdução dessa chave mantêm a deduplicação pelo cadastro original e continuam
+acessíveis em Aprovadas. Não se reescreve o histórico antigo. O próximo lote percorre
+metadados em blocos, sem carregar fotografias de todo o catálogo; seu contador de
+pendências ainda representa cadastros, não a quantidade exata de modelos a gerar.
+
+Após aprovar, **Aplicar foto em produtos ou grade** já oferece os destinos daquele
+conjunto. A aplicação exige sua própria prévia e conferência, para não substituir
+fotos automaticamente antes de verificar o resultado. É possível promover a
+imagem a principal e manter a principal anterior na galeria: a imagem nova ocupa
+uma única posição, não duas cópias idênticas em principal e adicional. Galerias
+cheias permanecem protegidas. Não há nova geração para replicar.
+
+**Editar e unificar fotos selecionadas** abre o mesmo editor do estoque diretamente
+em Fotos: referência existente, câmera/upload, remoção de fundo, geração, aplicação
+por cor ou por item e uso como principal/adicional. **Principal e preservar fotos
+anteriores** conserva a principal anterior; **Substituir foto principal** continua
+sendo uma substituição explícita. A promoção preserva até cinco fotos, suporta até
+100 destinos por foto e não altera estoque. Todas as mudanças preparadas precisam
+ser salvas. Fotos originais só são carregadas ao abrir a edição de uma referência.
+
+**Orientações para a imagem**, no estúdio e no editor de foto, aceita até mil
+caracteres. Enquadramento, fundo e detalhes desejados entram na geração e no
+snapshot do lote; não são instruções para executar ações no ERP. Pedidos explícitos
+de outra cor produzem uma simulação que precisa ser comparada com a peça real.
+Não alteram o atributo cor do cadastro. Dados pessoais de clientes não devem ser
+colocados nesse campo. Mudanças no texto distinguem chamadas do cache de edição;
+nenhuma nova chamada paga é feita automaticamente por digitar ou salvar o texto.
+
+## Plano para 04/12/2026 — caixa de entrada de referências (não implementado)
+
+Objetivo: aproveitar as fotos reais do S24, iPhone 16 e conversas escolhidas para
+criar um acervo por modelo/cor, antes de gerar imagens comerciais. Não tentar ler
+silenciosamente todo o WhatsApp ou as galerias dos aparelhos.
+
+1. **Piloto com 50–100 fotos escolhidas.** Selecionar várias fotos pelo seletor nativo
+   Android/iOS ou enviar arquivos/ZIP das mídias exportadas do WhatsApp. A exportação
+   com mídia pode conter apenas as mídias recentes: não equivale a acesso completo
+   ao histórico. Compartilhar diretamente para o Eleven será uma etapa nativa
+   posterior, com atualização do APK/iOS; o upload web pode ser feito primeiro.
+2. **Entrada retomável.** Envio em partes com identidade idempotente, progresso e
+   retomada em Wi-Fi fraco. Validar formato, dimensões, limites por lote/arquivo,
+   conteúdo real, caminhos/expansão de ZIP e formatos HEIC/HEIF antes da adoção.
+   Remover EXIF/localização. Guardar origem e hash, sem importar nomes/telefones ou
+   texto de conversas para o catálogo. Imagens que mostrem clientes/documentos
+   ficam fora da análise até recorte ou exclusão explícita.
+3. **Organizar antes de gastar.** SHA-256 para cópias idênticas, similaridade visual
+   para sugerir duplicatas/composições; duplicatas parecidas nunca são descartadas
+   automaticamente. Identificar frente, costas, etiqueta, logo e acabamento. Formar
+   conjuntos por modelo e cor, preservando referências originais e proveniência.
+4. **Cruzamento assistido.** OCR de referência/QR/código, busca textual normalizada
+   existente e comparação visual. A tela mostra candidatos, evidências, diferenças
+   de cor e nível de confiança. Confirmar vínculo a um produto/grade ou criar um
+   rascunho novo. Ambiguidade permanece pendente; nomes genéricos e código de barras
+   compartilhado não comprovam identidade. Nada altera quantidade, venda ou grade
+   por classificação automática.
+5. **Geração após revisão.** Escolher até cinco referências úteis por conjunto,
+   estilo e instruções. Reutilizar a fila do estúdio, uma geração por modelo/cor/
+   estilo, prévia de custos e limite de US$ 50 por lote já combinado. Estimar o
+   custo adicional da classificação separadamente antes de executar o piloto.
+   Aprovar fidelidade, depois replicar para os tamanhos e escolher a principal.
+6. **Arquivo e qualidade.** Começar dentro da quota existente; ativar OneDrive
+   somente após credencial/pasta de escrita própria e validação do arquivo, sem
+   reutilizar o acesso somente leitura do BI. Medir tempo por foto, custo por
+   conjunto, acerto de modelos/cores, falsos vínculos, retomadas e espaço. Só ampliar
+   para o catálogo completo após Lucas conferir o piloto e os custos.
+
+Aceite do piloto: reenvio não duplica arquivos/custos; lotes pausados retomam;
+cor/modelo ambíguos exigem revisão; nenhuma imagem existente é removida; vínculo
+errado pode ser desfeito com histórico; nenhum pagamento/impressão/estoque é
+acionado; exemplos reais medem fidelidade (testes simulados não a comprovam).
+Vídeos/360 ficam fora deste primeiro piloto. Não há garantia de recuperar mídias
+antigas que já não estejam disponíveis no aparelho/exportação.
+
+Referências verificadas em 03/12/2026:
+[exportação do WhatsApp](https://faq.whatsapp.com/1180414079177245/?cms_platform=android&locale=en_US),
+[seletor de fotos Android](https://developer.android.com/training/data-storage/shared/photo-picker),
+[seletor de fotos Apple](https://developer.apple.com/videos/play/wwdc2020/10652/).
+
+A migração `i7r8s9t0u1v2` adiciona um índice da identidade de geração, estilo e
+estado. A consulta e o uso do índice foram validados em PostgreSQL isolado,
+incluindo a disputa entre dois tamanhos pelo início da mesma geração.

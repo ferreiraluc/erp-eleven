@@ -1,13 +1,14 @@
 <template>
   <section class="bulk-photos" :class="{ embedded }" :aria-busy="busy">
     <h3 v-if="!embedded">{{ tr('Fotos por cor') }}</h3>
-    <p>{{ tr(operation === 'add' ? 'Adicione uma foto à galeria dos itens escolhidos, com até 5 fotos por produto. Se não houver foto principal, a nova foto será a principal.' : 'Troque a foto principal dos itens escolhidos. As fotos adicionais da galeria são preservadas.') }}</p>
+    <p v-if="operation === 'primary'">{{ tr('A nova foto será a principal. A principal anterior continuará na galeria, sem duplicar a mesma imagem.') }}</p>
+    <p v-else>{{ tr(operation === 'add' ? 'Adicione uma foto à galeria dos itens escolhidos, com até 5 fotos por produto. Se não houver foto principal, a nova foto será a principal.' : 'Troque a foto principal dos itens escolhidos. As fotos adicionais da galeria são preservadas.') }}</p>
     <div class="photo-controls">
       <div v-if="!embedded" class="photo-target">
         <span>{{ tr('Aplicar foto a') }}</span>
         <ErpDropdown v-model="target" :options="options" :label="tr('Aplicar foto a')" :disabled="locked" />
       </div>
-      <div class="photo-target"><span>{{ tr('Operação da foto') }}</span><ErpDropdown v-model="operation" :options="[{ value: 'replace', label: tr('Substituir foto principal') }, { value: 'add', label: tr('Adicionar à galeria') }]" :label="tr('Operação da foto')" :disabled="locked" /></div>
+      <div class="photo-target"><span>{{ tr('Operação da foto') }}</span><ErpDropdown v-model="operation" :options="[{ value: 'primary', label: tr('Principal e preservar fotos anteriores') }, { value: 'replace', label: tr('Substituir foto principal') }, { value: 'add', label: tr('Adicionar à galeria') }]" :label="tr('Operação da foto')" :disabled="locked" /></div>
       <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="locked || !targets.length" @click="choosePhoto('photos')">{{ tr('Enviar foto') }}</button>
       <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="locked || !targets.length" @click="choosePhoto('camera')">{{ tr('Câmera') }}</button>
       <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="locked || !targets.length" @click="editPhoto()">{{ tr('Editar foto') }}</button>
@@ -27,8 +28,8 @@
         <div class="photo-summary">
           <strong>{{ group.colors }}</strong>
           <span>{{ tr('{count} itens selecionados', { count: group.item_ids.length }) }}</span>
-          <span>{{ tr(group.operation === 'add' ? 'Adicionar à galeria' : 'Substituir foto principal') }}</span>
-          <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="locked" :aria-label="tr('Editar foto de {color}', { color: group.colors })" @click="editPhoto(group.item_ids, group.operation === 'add' ? 'add' : 'replace')">{{ tr('Editar foto') }}</button>
+          <span>{{ tr(group.operation === 'primary' ? 'Principal e preservar fotos anteriores' : group.operation === 'add' ? 'Adicionar à galeria' : 'Substituir foto principal') }}</span>
+          <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="locked" :aria-label="tr('Editar foto de {color}', { color: group.colors })" @click="editPhoto(group.item_ids, group.operation || 'replace')">{{ tr('Editar foto') }}</button>
           <details v-if="!embedded"><summary>{{ tr('Conferir itens') }}</summary>
             <ul><li v-for="item in group.items" :key="item.id">{{ item.name }} · {{ item.size || tr('Sem tamanho') }}</li></ul>
           </details>
@@ -64,8 +65,8 @@ const { tr } = useInventoryI18n()
 const props = defineProps<{ items: InventoryItem[]; modelValue: PhotoDraft; disabled?: boolean; embedded?: boolean; selectedScope?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: PhotoDraft]; busy: [value: boolean] }>()
 const target = ref('all'), busy = ref(false), error = ref('')
-const operation = ref<'replace' | 'add'>('replace')
-type PhotoOperation = 'replace' | 'add'
+const operation = ref<'replace' | 'add' | 'primary'>('replace')
+type PhotoOperation = 'replace' | 'add' | 'primary'
 const sourceId = ref('')
 const editor = ref<{ ids: string[]; operation: PhotoOperation; image: string } | null>(null)
 const fileInput = ref<HTMLInputElement>(), cameraInput = ref<HTMLInputElement>()

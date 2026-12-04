@@ -1,4 +1,4 @@
-import { chooseDropdown, openDropdown } from '@/test/dropdown'
+import { chooseDropdown } from '@/test/dropdown'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, reactive, type App } from 'vue'
 import { createI18n } from 'vue-i18n'
@@ -9,16 +9,16 @@ const mocks = vi.hoisted(() => ({
   diagnostics: vi.fn(), getItem: vi.fn(), getGroups: vi.fn(), getSuppliers: vi.fn(), getDistinctValues: vi.fn(),
   listItems: [] as InventoryItem[], loadItems: vi.fn(), loadAlerts: vi.fn(), listError: null as string | null,
   listFilters: {} as Record<string, string>, owner: false, role: 'GERENTE' as string, renameGroup: vi.fn(), ungroup: vi.fn(), groupItems: vi.fn(),
-  transferBulk: vi.fn(), batchEdit: vi.fn(),
+  reviewedMovements: vi.fn(), transferBulk: vi.fn(), batchEdit: vi.fn(),
   attachItemToGrade: vi.fn(), removeFromGroup: vi.fn(), getItemGradeSuggestions: vi.fn(), getGroupItemSuggestions: vi.fn(), getGradeDirectory: vi.fn(), getGradeMembers: vi.fn(),
 }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
-vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isOwner: mocks.owner, userRole: mocks.role }) }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ user: { id: 'test-manager' }, isOwner: mocks.owner, userRole: mocks.role }) }))
 vi.mock('@/services/inventoryDiagnostics', () => ({ inventoryDiagnosticsAPI: { get: mocks.diagnostics } }))
 vi.mock('@/services/api', () => ({ inventoryAPI: { getItem: mocks.getItem, getGroups: mocks.getGroups,
   getSuppliers: mocks.getSuppliers, getDistinctValues: mocks.getDistinctValues,
   renameGroup: mocks.renameGroup, ungroup: mocks.ungroup, groupItems: mocks.groupItems,
-  transferBulk: mocks.transferBulk, batchEdit: mocks.batchEdit,
+  reviewedMovements: mocks.reviewedMovements, getItems: async () => ({ items: mocks.listItems, total: mocks.listItems.length }), transferBulk: mocks.transferBulk, batchEdit: mocks.batchEdit,
   attachItemToGrade: mocks.attachItemToGrade, removeFromGroup: mocks.removeFromGroup,
   getItemGradeSuggestions: mocks.getItemGradeSuggestions, getGroupItemSuggestions: mocks.getGroupItemSuggestions,
   getGradeDirectory: mocks.getGradeDirectory, getGradeMembers: mocks.getGradeMembers }, ocrAPI: {} }))
@@ -140,7 +140,7 @@ describe('Grouped stock refresh', () => {
     expect(container.querySelector('.sel-count')?.textContent).toContain('1')
     Array.from(container.querySelectorAll<HTMLButtonElement>('.selection-bar button')).find(button => button.textContent?.includes('Sel. todos'))!.click(); await nextTick()
     expect(container.querySelector('.sel-count')?.textContent).toContain('1')
-    Array.from(container.querySelectorAll<HTMLButtonElement>('.selection-bar button')).find(button => button.textContent?.includes('Editar massivo'))!.click(); await nextTick()
+    Array.from(container.querySelectorAll<HTMLButtonElement>('.selection-bar button')).find(button => button.textContent?.includes('Editar'))!.click(); await nextTick()
     expect(document.querySelectorAll('.modal-container .product-rows .product-row')).toHaveLength(1)
     expect(document.querySelector('.modal-container .product-rows')?.textContent).toContain('Camiseta sem categoria')
     expect(document.querySelector('.modal-container .product-rows')?.textContent).not.toContain('Camiseta categorizada')
@@ -283,9 +283,11 @@ describe('Inventory selection', () => {
     const previousAlerts = mocks.loadAlerts.mock.calls.length
     selectionAction('Transferir').click(); await nextTick()
     await vi.waitFor(() => expect(container.querySelector('.selection-bar')).toBeNull())
+    const check = container.querySelector<HTMLInputElement>('.checkbox-label input')!
+    check.checked = true; check.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
     container.querySelector<HTMLButtonElement>('.modal-footer .btn-primary')!.click()
-    await vi.waitFor(() => expect(mocks.transferBulk).toHaveBeenCalledWith(expect.objectContaining({
-      direction: 'deposito_to_loja', items: [{ item_id: 'visible', quantity: 1 }],
+    await vi.waitFor(() => expect(mocks.reviewedMovements).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ item_id: 'visible', quantity: 1, movement_type: 'transfer', location_from: 'deposito', location_to: 'loja' })],
     })))
     await vi.waitFor(() => expect(mocks.loadItems.mock.calls.length).toBeGreaterThan(previousLoads))
     expect(mocks.loadAlerts.mock.calls.length).toBeGreaterThan(previousAlerts)
@@ -298,7 +300,7 @@ describe('Inventory selection', () => {
     await mount(); await selectVisibleItem()
 
     const previousLoads = mocks.loadItems.mock.calls.length
-    selectionAction('Editar massivo').click(); await nextTick()
+    selectionAction('Editar').click(); await nextTick()
     expect(container.querySelector('.modal-overlay .product-rows .product-row')).not.toBeNull()
     await vi.waitFor(() => expect(container.querySelector('.selection-bar')).toBeNull())
     await chooseDropdown(container.querySelector('button[aria-label="Campo para editar"]'), 'name_replace')
@@ -324,7 +326,7 @@ describe('Inventory selection', () => {
     })
     await mount(); await selectVisibleItem()
     await vi.waitFor(() => expect(mocks.getGroups).toHaveBeenCalled())
-    selectionAction('Editar massivo').click(); await nextTick()
+    selectionAction('Editar').click(); await nextTick()
     await chooseDropdown(container.querySelector('button[aria-label="Campo para editar"]'), 'name_replace')
     const name = container.querySelector<HTMLInputElement>('.modal-overlay input[aria-label^="Nome de"]')!
     name.value = 'Produto fora do filtro'; name.dispatchEvent(new Event('input', { bubbles: true })); await nextTick()
@@ -404,28 +406,16 @@ describe('Readable automatic grade names', () => {
     input.dispatchEvent(new FocusEvent('blur')); await nextTick()
     expect(mocks.renameGroup).toHaveBeenCalledExactlyOnceWith(keyA, 'Givenchy DN0281 Branco')
   })
-  it('uses readable tooltips and lets users choose the exact existing grade by name', async () => {
-    groups()
-    mocks.listItems = [{ ...item, group_key: keyA }, { ...item, id: 'new-1' }, { ...item, id: 'new-2' }]
-    await mount()
-    expect(container.querySelector('.card-grade-label')?.getAttribute('title')).toBe('Tênis Givenchy DN0281')
-    button('Selecionar').click(); await nextTick()
-    for (const id of ['new-1', 'new-2']) {
-      container.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!.click(); await nextTick()
-    }
-    button('+ Grades').click(); await nextTick()
-    await vi.waitFor(() => expect(mocks.getGradeDirectory).toHaveBeenCalledWith(''))
-    const select = document.querySelector<HTMLButtonElement>('[aria-label="Grade de destino"]')!
-    const choices = (await openDropdown(select)).map(option => option.textContent)
-    expect(choices[0]).toBe('Criar uma nova grade')
-    expect(choices[1]).toContain('Tênis Givenchy DN0281')
-    expect(choices[2]).toContain('Tênis Givenchy DN0281')
-    expect(choices[1]).not.toBe(choices[2])
-    await chooseDropdown(select, keyB)
-    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.trim() === 'Agrupar 2')!
-    confirm.click(); await nextTick()
-    expect(mocks.groupItems).toHaveBeenCalledExactlyOnceWith(['new-1', 'new-2'], keyB)
-    expect(document.body.textContent).not.toContain('grade-')
+  it('moves grade tools out of the selection bar and opens the workspace with the selection', async () => {
+    groups(); mocks.listItems = [{ ...item, id: 'new-1' }, { ...item, id: 'new-2' }]
+    await mount(); button('Selecionar').click(); await nextTick()
+    for (const id of ['new-1', 'new-2']) { container.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!.click(); await nextTick() }
+    expect(container.querySelector('.selection-bar')?.textContent).not.toContain('Grades')
+    expect(container.querySelector('.selection-bar')?.textContent).not.toContain('massivo')
+    button('Editar grades').click(); await nextTick()
+    await vi.waitFor(() => expect(document.querySelector('.grades-dialog')).not.toBeNull())
+    expect(document.querySelector('.selected-chips')?.textContent).toContain(item.name)
+    expect(mocks.groupItems).not.toHaveBeenCalled()
   })
   it('keeps manual group titles and confirms before ungrouping the whole grade', async () => {
     localStorage.setItem('inv_group_mode', 'true')
@@ -463,7 +453,8 @@ describe('Readable automatic grade names', () => {
     await mount()
     button('Selecionar').click(); await nextTick()
     container.querySelector<HTMLElement>('[data-item-id="new-1"]')!.click(); await nextTick()
-    button('+ Grades').click(); await nextTick()
+    button('Editar grades').click(); await nextTick()
+    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick()
     expect(document.body.querySelector('.grade-manager')).not.toBeNull()
     await vi.waitFor(() => expect(mocks.getItemGradeSuggestions).toHaveBeenCalledWith('new-1'))
     await vi.waitFor(() => expect(mocks.getGradeDirectory).toHaveBeenCalledWith(''))
@@ -481,7 +472,8 @@ describe('Readable automatic grade names', () => {
     await mount()
     button('Selecionar').click(); await nextTick()
     container.querySelector<HTMLElement>('[data-item-id="grouped-1"]')!.click(); await nextTick()
-    button('+ Grades').click(); await nextTick()
+    button('Editar grades').click(); await nextTick()
+    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick()
     expect(document.body.querySelector('.grade-manager')).not.toBeNull()
     expect(document.body.textContent).toContain('Grade atual:')
     const remove = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.grade-manager button'))
@@ -501,7 +493,8 @@ describe('Readable automatic grade names', () => {
     await mount()
     button('Selecionar').click(); await nextTick()
     container.querySelector<HTMLElement>('[data-item-id="grouped-1"]')!.click(); await nextTick()
-    button('+ Grades').click(); await nextTick()
+    button('Editar grades').click(); await nextTick()
+    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick()
     await vi.waitFor(() => expect(document.body.textContent).toContain('Tênis Givenchy DN0281 outra cor'))
     const destination = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.grade-manager-option'))
       .find(node => node.textContent?.includes('Tênis Givenchy DN0281 outra cor'))!
@@ -523,7 +516,8 @@ describe('Readable automatic grade names', () => {
     for (const id of ['grouped-1', 'grouped-2']) {
       container.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!.click(); await nextTick()
     }
-    button('+ Grades').click(); await nextTick()
+    button('Editar grades').click(); await nextTick()
+    document.querySelector<HTMLButtonElement>('.open-selected-grade')!.click(); await nextTick()
     expect(document.body.querySelector('.grade-manager')).not.toBeNull()
     await vi.waitFor(() => expect(mocks.getGradeMembers).toHaveBeenCalledWith(keyA, 1))
     expect(document.body.textContent).toContain('Peças desta grade')

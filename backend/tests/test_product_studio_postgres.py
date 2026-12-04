@@ -29,6 +29,7 @@ def queue(pg, monkeypatch):
     with isolated.begin() as conn:
         upgrade(conn, 'g5p6q7r8s9t0_product_image_studio.py')
         upgrade(conn, 'h6q7r8s9t0u1_studio_photo_lookup.py')
+        upgrade(conn, 'i7r8s9t0u1v2_studio_generation_key.py')
     factory = sessionmaker(bind=isolated, autoflush=False)
     user_id, item_id = uuid.uuid4(), uuid.uuid4()
     with factory() as db:
@@ -127,3 +128,65 @@ def test_concurrent_photo_replication_applies_once_and_keeps_original(queue, mon
         assert item.additional_images==[picture()]
         assert item.image_data!=picture()
         assert db.query(AuditEvent).filter(AuditEvent.entity=='product_studio_photo').count()==1
+
+
+def test_reviewed_movement_receipt_serializes_retries_and_competing_sells(queue):
+    from app.models.inventory import StockMovement
+    from app.schemas.inventory_movement_batch import MovementBatch
+    from app.services.inventory_movement_batch import apply
+    factory, user_id, item_id = queue
+    with factory() as db:
+        StockMovement.__table__.create(db.bind, checkfirst=True)
+    body = dict(confirmed=True, items=[dict(item_id=item_id, movement_type='transfer', quantity=2,
+        location_from='deposito', location_to='loja', expected_loja=1, expected_deposito=4, expected_total=5)])
+    request = MovementBatch(request_key=uuid.uuid4(), **body)
+    barrier = Barrier(2)
+    def transfer(current):
+        with factory() as db:
+            user = db.get(Usuario, user_id); barrier.wait(timeout=5)
+            try: return apply(db, current, user)
+            except HTTPException as exc: return exc.status_code
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(transfer, [request, request]))
+    assert sorted(result['already_applied'] for result in results) == [False, True]
+    with factory() as db:
+        row = db.get(Item, item_id)
+        assert (row.stock_loja, row.stock_deposito, row.current_stock) == (3, 2, 5)
+        assert db.query(StockMovement).count() == 1
+    # Two different requests based on the same balance: only one may commit.
+    body['items'][0].update(quantity=1, expected_loja=3, expected_deposito=2)
+    barrier = Barrier(2)
+    requests = [MovementBatch(request_key=uuid.uuid4(), **body) for _ in range(2)]
+    with ThreadPoolExecutor(2) as pool: results = list(pool.map(transfer, requests))
+    assert sum(isinstance(value, dict) for value in results) == 1 and 409 in results
+    with factory() as db:
+        assert db.query(StockMovement).count() == 2
+        assert db.get(Item, item_id).stock_deposito == 1
+
+
+def test_distinct_sizes_share_one_generation_key_under_postgres_start_lock(queue):
+    factory, user_id, first_id = queue
+    second_id = uuid.uuid4()
+    with factory() as db:
+        first = db.get(Item, first_id)
+        first.name, first.size, first.color, first.group_key = 'Camisa S', 'S', 'Azul', 'family'
+        db.add(Item(id=second_id, name='Camisa M', size='M', color='Blue', group_key='family',
+                    sku_internal='STUDIO-M', image_data=picture()))
+        db.commit()
+    batches = [draft(factory, user_id, identity) for identity in (first_id, second_id)]
+    barrier = Barrier(2)
+    def start(batch):
+        with factory() as db:
+            user = db.get(Usuario, user_id); barrier.wait(timeout=5)
+            try: return studio.start(db, uuid.UUID(batch['id']), user)['status']
+            except HTTPException as exc: return exc.detail
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(start, batches)) == ['product_in_progress', 'running']
+    with factory() as db:
+        assert db.query(Job).filter(Job.status == 'queued').count() == 1
+        db.execute(sa.text('SET LOCAL enable_seqscan = off'))
+        statement = db.query(Job.id).filter(Job.product_snapshot['generation_key'].as_string() == 'probe',
+                                            Job.style == 'hanger', Job.status == 'queued').statement
+        sql = statement.compile(dialect=db.bind.dialect, compile_kwargs={'literal_binds': True})
+        plan = db.execute(sa.text('EXPLAIN ' + str(sql))).scalars().all()
+        assert 'ix_product_studio_generation' in '\n'.join(plan)

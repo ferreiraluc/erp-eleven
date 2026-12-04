@@ -1727,3 +1727,43 @@ Listagem sem busca e respostas legadas com fotos originais mantêm o caminho
 anterior, evitando materializar imagens de todo o catálogo. Ordenação por alteração tem desempate
 por ID; o índice local acompanha a ordenação por cadastro/alteração e categorias
 com subcategorias. A cópia não autoriza saldo, reservas ou movimentações.
+
+## Ações e grades unificadas — 03/12/2026
+
+A barra de seleção usa **Editar**, **Transferir** e **Gerar fotos**, entre as outras
+ações existentes. Os atalhos Grades/Grade IA saíram dessa barra. **Mais ações →
+Editar grades** concentra a busca das grades, suas peças, sugestões e organização
+manual ou por IA. Pode abrir sem seleção, ou com produtos selecionados, incluindo
+os que ficaram fora da lista: estes são consultados individualmente, sem omitir
+IDs. Máximo de 100 para abrir a central; reorganização conjunta/IA usa de 2 a 24
+por confirmação. Uma peça pode usar **Editar vínculo do produto**; membros de uma
+mesma família oferecem **Abrir grade selecionada**.
+
+A organização manual aceita nova grade ou destino existente, apresenta os membros
+movidos e restantes, alerta sobre conflitos e exige confirmação. Usa a mesma
+prévia assinada, locks e recuperação da análise de grades; não precisa chamar IA.
+Nomes parecidos são sugestões, não autorização para unir produtos. A análise
+opcional compara fotos/características com o provedor já configurado. O diretório
+mostra até 20 resultados; a busca encontra outras grades, sem baixar todos os
+produtos. Membros têm miniatura e saldos L/D. Renomear continua disponível na
+listagem de grades; adicionar/remover usa os controles de vínculos existentes.
+
+**Transferir** abre o mesmo **Movimentação de Estoque** usado nos cards, começando
+em Depósito → Loja. Também oferece entrada, saída e ajuste, para um ou vários
+produtos. Quantidade por item, aplicar a todos, máximo disponível e localização
+compartilham as regras. Zero ignora uma linha em entrada/saída/transferência; no
+ajuste significa saldo final zero. Ajuste continua exigindo motivo. Quantidade
+reservada não pode ser retirada e saldo desconhecido não vira zero. Entrada pode
+informar custo unitário, aplicado às linhas do lote conforme a regra existente.
+
+A confirmação suporta até 100 produtos, captura saldos/reservas e usa uma única
+transação PostgreSQL. Se uma venda, pedido ou transferência mudar os saldos após
+a abertura, o lote inteiro é recusado para revisão. A solicitação fica salva por
+usuário em `sessionStorage` antes do envio. Se a resposta se perder, **Recuperar
+confirmação** usa a mesma chave e recibo no backend: não repete movimentos. Fechar
+preserva a pendência durante aquela sessão do navegador; limpar os dados do
+aparelho encerra essa recuperação local e exige conferência do estoque/histórico.
+
+A barra flutuante permanece oculta enquanto o modal está aberto e a seleção é
+preservada ao concluir. O fluxo não enfileira impressões nem altera o PDV. As
+rotas antigas permanecem compatíveis com consumidores existentes.

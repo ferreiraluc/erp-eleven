@@ -367,6 +367,7 @@ import { useInventoryI18n } from './i18n'
 const { tr, numberLocale } = useInventoryI18n()
 const props = defineProps<{
   items: InventoryItem[]
+  initialField?: 'photo'
   modelValue: DetailDraft
   stock: StockDraft
   photos: PhotoDraft
@@ -383,7 +384,7 @@ const emit = defineEmits<{
   busy: [value: boolean]
 }>()
 type EditorField = DetailKey | 'cost' | 'sale' | 'stock' | 'photo' | 'name_replace'
-const field = ref<EditorField>('description'),
+const field = ref<EditorField>(props.initialField || 'description'),
   scope = ref('all'),
   operation = ref('replace'),
   value = ref<DetailValue>('')

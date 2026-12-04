@@ -59,7 +59,8 @@
             <button v-if="membersError" type="button" class="erp-button erp-button--secondary erp-button--sm" @click="loadMoreMembers">{{ tr('Tentar novamente') }}</button>
             <div class="grade-manager-members grade-manager-scroll">
               <div v-for="member in currentMembers" :key="member.id" class="grade-manager-member">
-                <span><strong>{{ member.name }}</strong><small>{{ [member.size, member.color, member.inventory_code || member.sku_internal].filter(Boolean).join(' · ') }}</small></span>
+                <ProductThumbnail :item="member" alt="" class="grade-member-photo" />
+                <span><strong>{{ member.name }}</strong><small>{{ [member.size, member.color, member.inventory_code || member.sku_internal].filter(Boolean).join(' · ') }}</small><small>{{ displayStock(member.stock_loja) }} L | {{ displayStock(member.stock_deposito) }} D</small></span>
                 <button v-if="confirmRemovalId !== member.id" type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="saving" @click="confirmRemovalId = member.id">{{ tr('Remover') }}</button>
                 <span v-else class="grade-manager-confirm">
                   <button type="button" class="erp-button erp-button--danger erp-button--sm" :disabled="saving" @click="removeMember(member.id, groupKey!)">{{ tr('Confirmar') }}</button>
@@ -122,6 +123,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { vErpDialog } from '@/directives/erpDialog'
 import { inventoryAPI, type InventoryGradeDirectoryEntry, type InventoryItem } from '@/services/api'
 import { useInventoryI18n } from './i18n'
+import ProductThumbnail from './ProductThumbnail.vue'
+import { displayStock } from '@/services/inventoryStock'
 
 const props = defineProps<{
   item?: InventoryItem | null
@@ -314,12 +317,13 @@ async function ungroupAll() {
 .grade-manager-scroll { max-height: 180px; overflow-y: auto; }
 .grade-manager-option { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; min-height: 48px; text-align: left; padding: .52rem .7rem; background: #fff; border: 1px solid #dbe3ee; border-radius: 10px; cursor: pointer; }
 .grade-manager-option.selected { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
-.grade-manager-option span:first-child, .grade-manager-member > span:first-child { display: grid; gap: .15rem; min-width: 0; }
+.grade-manager-option span:first-child, .grade-manager-member > span { display: grid; gap: .15rem; min-width: 0; }
 .grade-manager-option strong, .grade-manager-member strong { font-size: .8rem; font-weight: 650; overflow-wrap: anywhere; }
 .grade-manager-option small, .grade-manager-member small { font-size: .72rem; color: #64748b; overflow-wrap: anywhere; }
 .grade-manager-search-label { display: block; margin: 1rem 0 .35rem; font-size: .78rem; font-weight: 650; color: #374151; }
 .grade-manager-search { width: 100%; padding: .62rem .7rem; font-size: 1rem; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; }
 .grade-manager-members { display: grid; gap: .35rem; }
+.grade-member-photo { width: 56px; height: 56px; flex: 0 0 56px; object-fit: contain; }
 .grade-manager-member { display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding: .45rem .6rem; border: 1px solid #e2e8f0; border-radius: 8px; }
 .grade-manager-more { margin-top: .5rem; }
 .grade-manager-ungroup { margin-top: .7rem; }

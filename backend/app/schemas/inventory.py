@@ -235,7 +235,13 @@ class BatchStockAdjustment(BaseModel):
 class BatchPhotoAssignment(BaseModel):
     item_ids: List[uuid.UUID] = Field(min_length=1, max_length=2000)
     image_data: str = Field(max_length=340000)
-    operation: Literal['replace', 'add'] = 'replace'
+    operation: Literal['replace', 'add', 'primary'] = 'replace'
+
+    @model_validator(mode='after')
+    def bounded_promotion(self):
+        if self.operation == 'primary' and len(self.item_ids) > 100:
+            raise ValueError('Defina a foto principal em até 100 produtos por vez.')
+        return self
 
     @field_validator('image_data')
     @classmethod

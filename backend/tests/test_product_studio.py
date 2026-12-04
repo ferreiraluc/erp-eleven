@@ -270,3 +270,52 @@ def test_unchecked_approval_and_partial_styles(studio_app, monkeypatch):
         'decision': 'approve', 'source_version': job['source_version'], 'confirmed': True}).status_code == 422
     batch = prepare(client, [], next_missing=True).json()
     assert [j['style'] for j in batch['jobs']] == ['ghost']
+
+
+def test_same_grade_color_generates_once_and_keeps_recipients_and_brief(studio_app, monkeypatch):
+    factory, client, _ = studio_app
+    ids = [add(factory, group_key='modelo-a', size=size) for size in ('S', 'M', 'L')]
+    other = add(factory, group_key='modelo-b')
+    with factory() as db:
+        db.get(Item, uuid.UUID(ids[1])).color = 'Blue'
+        db.commit()
+    body = launch(client, [*ids, other], styles=['hanger'], instructions='Fundo branco, destacar textura')
+    assert len(body['jobs']) == 2 and body['estimated_usd'] == 4
+    grouped = next(job for job in body['jobs'] if len(job['product']['targets']) == 3)
+    assert {row['id'] for row in grouped['product']['targets']} == set(ids)
+    calls = []
+    def generate(*args, **kwargs):
+        calls.append(kwargs)
+        return generated(**kwargs)
+    monkeypatch.setattr(studio, 'edit_catalog', generate)
+    assert studio.run_once(factory)
+    assert calls[0]['instructions'] == 'Fundo branco, destacar textura'
+    assert calls[0]['metadata']['color'] in ('Azul', 'Blue')
+
+
+def test_distinct_colors_or_models_never_share_generation(studio_app):
+    factory, client, _ = studio_app
+    ids = [add(factory, group_key='family', size=size) for size in ('S', 'M', 'L')]
+    with factory() as db:
+        db.get(Item, uuid.UUID(ids[1])).color = 'Navy'
+        db.get(Item, uuid.UUID(ids[2])).name = 'Outro modelo 123'
+        db.commit()
+    result = prepare(client, ids, styles=['hanger'])
+    assert result.status_code == 200, result.text
+    assert len(result.json()['jobs']) == 3
+    assert prepare(client, ids, instructions='x' * 1001).status_code == 422
+
+
+def test_another_size_reuses_family_generation_and_next_batch_skips_it(studio_app, monkeypatch):
+    factory, client, _ = studio_app
+    first = add(factory, group_key='shared-model', size='S')
+    second = add(factory, group_key='shared-model', size='M')
+    launch(client, [first], styles=['hanger'])
+    assert prepare(client, [second], styles=['hanger']).status_code == 422
+    assert prepare(client, [], next_missing=True, styles=['hanger']).status_code == 422
+    # A queued family cannot be paid twice even with an explicit new-version request.
+    assert prepare(client, [second], styles=['hanger'], regenerate=True).status_code == 409
+    monkeypatch.setattr(studio, 'edit_catalog', generated)
+    assert studio.run_once(factory)
+    # New versions remain possible after the current generation finishes.
+    assert prepare(client, [second], styles=['hanger'], regenerate=True).status_code == 200

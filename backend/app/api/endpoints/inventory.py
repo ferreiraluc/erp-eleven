@@ -32,6 +32,8 @@ from ...schemas.inventory import (
     GradeSuggestionResponse, UngroupedGradeSuggestionsResponse,
     GradeMembersResponse,
 )
+from ...schemas.inventory_movement_batch import MovementBatch
+from ...services.inventory_movement_batch import apply as apply_movement_batch
 from ...schemas.inventory_diagnostics import InventoryDiagnostics, IssueFilter
 from ...dependencies import get_current_active_user, require_role, require_owner
 from ...schemas.inventory_deletion import ItemDeletionConfirmation
@@ -1178,6 +1180,11 @@ def quick_exit(
 
 
 # --- Movements ---------------------------------------------------------------
+
+@router.post('/movements/reviewed-batch')
+def reviewed_movements(request: MovementBatch, db: Session = Depends(get_db),
+                       current_user: Usuario = Depends(get_current_active_user)):
+    return apply_movement_batch(db, request, current_user)
 
 @router.post("/movements", response_model=MovementResponse, status_code=201)
 def create_movement_endpoint(

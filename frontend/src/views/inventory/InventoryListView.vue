@@ -7,7 +7,7 @@
         <button type="button" class="erp-button erp-button--primary erp-button--sm mobile-new-item" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="openCreate" :aria-label="tr('Novo item')">+ {{ tr('Novo') }}</button>
         <InventoryActionsMenu compact :read-only="readOnly" :is-owner="auth.isOwner" :diagnostics-open="showDiagnostics"
           @open-deleted="!readOnly && (showDeletedHistory = true)" @toggle-diagnostics="!readOnly && (showDiagnostics = !showDiagnostics)"
-          @open-labels="!readOnly && (showLabelTemplates = true)" @open-import="!readOnly && (showImport = true)" @open-receiving="openReceiving(false)" />
+          @open-labels="!readOnly && (showLabelTemplates = true)" @open-import="!readOnly && (showImport = true)" @open-receiving="openReceiving(false)" @open-grades="openGradesWorkspace" />
       </div>
       <div class="inventory-toolbar-panel">
     <InventoryHeaderActions
@@ -18,7 +18,7 @@
       @open-deleted="!readOnly && (showDeletedHistory = true)"
       @toggle-diagnostics="!readOnly && (showDiagnostics = !showDiagnostics)"
       @open-labels="!readOnly && (showLabelTemplates = true)"
-      @open-import="!readOnly && (showImport = true)" @open-receiving="openReceiving(false)"
+      @open-import="!readOnly && (showImport = true)" @open-receiving="openReceiving(false)" @open-grades="openGradesWorkspace"
     />
 
     <!-- Search + Camera -->
@@ -521,10 +521,8 @@
           <button v-if="readOnly || ['ADMIN','GERENTE'].includes(auth.userRole)" type="button" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && ($router.push({ path: '/inventory/labels', state: { labelItemIds: [...selectedIds] } }))">{{ tr('Imprimir etiquetas') }}</button>
           <button v-if="readOnly || ['ADMIN','GERENTE'].includes(auth.userRole)" type="button" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="if (!readOnly) { countListSelection = [...selectedIds]; showCountList = true }">{{ tr('Imprimir lista') }}</button>
           <button v-if="readOnly || ['ADMIN','GERENTE'].includes(auth.userRole)" type="button" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && (openReceiving(true))">{{ tr('Vincular a lote') }}</button>
-          <button v-if="readOnly || canManageGrades" type="button" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && openGradeAi()">{{ gradeAiText('title') }}</button>
-          <button v-if="readOnly || canManageGrades" type="button" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && openSelectionGradeAction()" class="sel-btn sel-btn-primary erp-button erp-button--primary erp-button--sm">{{ tr('+ Grades') }}</button>
           <button :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && openBulkEdit()" class="sel-btn sel-btn-primary erp-button erp-button--primary erp-button--sm">
-            <span class="sel-label-full">{{ tr('Editar massivo') }}</span>
+            <span class="sel-label-full">{{ tr('Editar') }}</span>
             <span class="sel-label-short">{{ tr('Editar') }}</span>
           </button>
           <button :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && openBulkTransfer()" class="sel-btn sel-btn-transfer erp-button erp-button--primary erp-button--sm">
@@ -542,7 +540,7 @@
       </div>
     </transition>
 
-    <GradeAiModal v-if="showGradeAi && canManageGrades" :item-ids="gradeAiSelection" :existing-group-keys="existingGroupKeys" @close="showGradeAi = false" @applied="onGradeAiApplied" />
+    <InventoryGradesModal v-if="showGradesWorkspace && canManageGrades" :items="workspaceItems" @close="showGradesWorkspace = false" @changed="onGradeMembershipChanged" />
 
     <GradeMembershipModal
       v-if="!readOnly && (gradeManagerItem || gradeManagerKey)"
@@ -554,57 +552,11 @@
       @changed="onGradeMembershipChanged"
     />
 
-    <!-- Modal de nome do grupo -->
-    <div v-if="showGroupModal && !readOnly" class="gmodal-overlay erp-dialog-backdrop" @click.self="showGroupModal = false">
-      <div v-erp-dialog class="gmodal erp-dialog erp-dialog--sm">
-        <h3 class="gmodal-title erp-dialog__header">{{ tr('Adicionar peças à grade') }}</h3>
-        <div class="erp-dialog__body"><p class="gmodal-sub">
-          {{ tr('Escolha uma grade existente ou crie uma nova para {count} peças avulsas.', { count: selectedUngrouped.length }) }}
-        </p>
-        <!-- Warning: some selected items are already in a group -->
-        <div v-if="selectedAlreadyGrouped.length > 0" class="gmodal-warn">
-          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" width="14" height="14" style="flex-shrink:0"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-          {{ tr('Itens já agrupados que serão ignorados: {count}.', { count: selectedAlreadyGrouped.length }) }}
-        </div>
-        <div v-if="selectedUngrouped.length < (selectedExistingGroup ? 1 : 2)" class="gmodal-error">
-          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" width="14" height="14" style="flex-shrink:0"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-          {{ selectedExistingGroup ? tr('Selecione ao menos um produto avulso.') : tr('Selecione pelo menos 2 itens sem grupo para poder agrupar.') }}
-        </div>
-        <label class="gmodal-search-label" for="bulk-grade-search">{{ tr('Buscar grade existente') }}</label>
-        <input id="bulk-grade-search" v-model="bulkGroupSearch" type="search" class="gmodal-input" :placeholder="tr('Nome ou referência da grade')" :disabled="grouping || selectedUngrouped.length < 1" />
-        <p v-if="bulkDirectoryLoading" class="gmodal-hint" role="status">{{ tr('Buscando grades...') }}</p>
-        <p v-if="bulkDirectoryError" class="gmodal-error" role="alert">{{ tr('Não foi possível buscar grades. Tente novamente.') }}</p>
-        <ErpSelect v-if="bulkGroupChoices.length" v-model="selectedExistingGroup" class="gmodal-input"
-          :aria-label="tr('Grade de destino')" :disabled="grouping || selectedUngrouped.length < 1">
-          <option value="">{{ tr('Criar uma nova grade') }}</option>
-          <option v-for="grade in bulkGroupChoices" :key="grade.group_key" :value="grade.group_key">{{ bulkGroupOptionLabel(grade) }}</option>
-        </ErpSelect>
-        <input v-if="!selectedExistingGroup"
-          v-model="groupNameInput"
-          type="text"
-          class="gmodal-input"
-          :placeholder="tr('Ex: DKR003, FLC009 LUTT/NAPA...')"
-          ref="groupNameInputRef"
-          @keydown.enter="confirmGroup"
-          :disabled="selectedUngrouped.length < 2"
-        />
-        <p v-if="!selectedExistingGroup" class="gmodal-hint">{{ tr('Sugestão baseada nos nomes:') }} <strong>{{ groupNameSuggestion }}</strong></p></div>
-        <div class="gmodal-footer erp-dialog__footer">
-          <button @click="showGroupModal = false" class="sel-btn erp-button erp-button--secondary erp-button--sm">{{ tr('Cancelar') }}</button>
-          <button @click="confirmGroup" class="sel-btn sel-btn-primary erp-button erp-button--primary erp-button--sm"
-            :disabled="(!selectedExistingGroup && !groupNameInput.trim()) || grouping || selectedUngrouped.length < (selectedExistingGroup ? 1 : 2)">
-            {{ grouping ? tr('Agrupando...') : tr('Agrupar {count}', { count: selectedUngrouped.length }) }}
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import ErpSelect from '@/components/ui/ErpSelect.vue'
 import { uniqueLabels } from '@/services/inventoryTaxonomy'
-import { vErpDialog } from '@/directives/erpDialog'
 import { startInventoryDrag } from '@/services/inventoryDragSelection'
 import { displayStock, hasKnownStock, stockAlertLevel, sumStock, UNKNOWN_STOCK_MESSAGE } from '@/services/inventoryStock'
 import { useInventoryI18n } from '@/components/inventory/i18n'
@@ -625,7 +577,7 @@ import ProductGalleryModal from '@/components/inventory/ProductGalleryModal.vue'
 import InventoryProductLink from '@/components/inventory/InventoryProductLink.vue'
 import { ArrowUpDown, Pencil, Package, SlidersHorizontal, ChevronDown } from 'lucide-vue-next'
 import { readPreference, savePreference } from '@/services/inventoryGradeOptions'
-import { inventoryAPI, type InventoryGradeDirectoryEntry, type InventoryItem, type GroupResponse, type SuggestionResponse } from '@/services/api'
+import { inventoryAPI, type InventoryItem, type GroupResponse, type SuggestionResponse } from '@/services/api'
 import BarcodeScanner from '@/components/inventory/BarcodeScanner.vue'
 import ItemFormModal from '@/components/inventory/ItemFormModal.vue'
 import DeletedProductsModal from '@/components/inventory/DeletedProductsModal.vue'
@@ -638,8 +590,7 @@ import BulkEditModal from '@/components/inventory/BulkEditModal.vue'
 import BulkTransferModal from '@/components/inventory/BulkTransferModal.vue'
 import InventoryCountListModal from '@/components/inventory/InventoryCountListModal.vue'
 import GroupingSuggestionModal from '@/components/inventory/GroupingSuggestionModal.vue'
-import GradeAiModal from '@/components/inventory/GradeAiModal.vue'
-import { useGradeAiText } from '@/components/inventory/gradeAiMessages'
+import InventoryGradesModal from '@/components/inventory/InventoryGradesModal.vue'
 import GradeMembershipModal from '@/components/inventory/GradeMembershipModal.vue'
 import LabelTemplatesModal from '@/components/inventory/LabelTemplatesModal.vue'
 import InventoryDiagnosticsPanel from '@/components/inventory/InventoryDiagnosticsPanel.vue'
@@ -683,12 +634,28 @@ function clearReceiving() { receivingFilterName.value=''; inventoryStore.filters
 const auth = useAuthStore()
 const readOnly = computed(() => !!auth.isReseller)
 const READ_ONLY_MESSAGE = 'Acesso de consulta: alterações, impressões e histórico não estão disponíveis.'
-const gradeAiText = useGradeAiText()
-const showGradeAi = ref(false), gradeAiSelection = ref<string[]>([])
-function openGradeAi() { if (canManageGrades.value) { gradeAiSelection.value = [...selectedIds.value]; showGradeAi.value = true } }
-async function onGradeAiApplied() { showGradeAi.value = false; await onGradeMembershipChanged() }
+const showGradesWorkspace = ref(false), workspaceItems = ref<InventoryItem[]>([])
+const openingGrades = ref(false)
+async function openGradesWorkspace() {
+  if (!canManageGrades.value || openingGrades.value) return
+  const ids = [...selectedIds.value]
+  if (ids.length > 100) { showToast('Selecione até 100 produtos para abrir a central de grades.', 'warning'); return }
+  openingGrades.value = true
+  try {
+    const available = new Map(itemsInCurrentList.value)
+    const missing = ids.filter(id => !available.has(id))
+    for (let offset = 0; offset < missing.length; offset += 4) {
+      const loaded = await Promise.all(missing.slice(offset, offset + 4).map(id => inventoryAPI.getItemForSale(id)))
+      loaded.forEach(item => available.set(item.id, item))
+    }
+    if (!canManageGrades.value) return
+    workspaceItems.value = ids.map(id => available.get(id)!)
+    showGradesWorkspace.value = true
+  } catch { showToast('Não foi possível carregar os produtos selecionados. Tente novamente.', 'error') }
+  finally { openingGrades.value = false }
+}
 const canManageGrades = computed(() => !readOnly.value && ['ADMIN', 'GERENTE'].includes(auth.userRole))
-watch(canManageGrades, allowed => { if (!allowed) showGradeAi.value = false })
+watch(canManageGrades, allowed => { if (!allowed) showGradesWorkspace.value = false })
 
 const searchQuery = ref(inventoryStore.filters.search || '')
 const activeStatus = ref((route.query.status as string) || inventoryStore.filters.status || '')
@@ -727,29 +694,6 @@ function openGradeManagerForGroup(group: GroupResponse) {
   gradeManagerKey.value = group.group_key
   gradeManagerName.value = groupTitle(group.group_key)
   gradeManagerMembers.value = group.items
-}
-
-function openSelectionGradeAction() {
-  if (!canManageGrades.value) return
-  const selected = selectedItemsInView()
-  if (!selected) return
-  if (selected.length === 1) {
-    openGradeManagerForItem(selected[0])
-    return
-  }
-  const sharedKey = selected[0]?.group_key
-  if (selected.length > 1 && sharedKey && selected.every(item => item.group_key === sharedKey)) {
-    const group = backendGroups.value.find(entry => entry.group_key === sharedKey)
-    if (group) openGradeManagerForGroup(group)
-    else {
-      gradeManagerItem.value = null
-      gradeManagerKey.value = sharedKey
-      gradeManagerName.value = groupTitle(sharedKey)
-      gradeManagerMembers.value = []
-    }
-    return
-  }
-  showGroupModal.value = true
 }
 
 function closeGradeManager() {
@@ -792,19 +736,8 @@ const groupMode = ref(localStorage.getItem('inv_group_mode') === 'true')
 const expandedGroups = ref<string[]>([])
 const selectionMode = ref(false)
 const selectedIds = ref<string[]>([])
-const showGroupModal = ref(false)
-const groupNameInput = ref('')
-const selectedExistingGroup = ref('')
-const bulkGroupSearch = ref('')
-const bulkGroupChoices = ref<InventoryGradeDirectoryEntry[]>([])
-const bulkDirectoryLoading = ref(false)
-const bulkDirectoryError = ref(false)
-let bulkDirectoryGeneration = 0
-let bulkSearchTimer: ReturnType<typeof setTimeout> | null = null
-const groupNameInputRef = ref<HTMLInputElement | null>(null)
 const editingGroupKey = ref<string | null>(null)
 const editingGroupName = ref('')
-const grouping = ref(false)
 const showBulkEdit = ref(false)
 const showBulkTransfer = ref(false)
 const showCountList = ref(false)
@@ -816,8 +749,8 @@ const suggestionModalItems = ref<InventoryItem[]>([])
 const selectionDialogOpen = computed(() =>
   showReceiving.value || showDiagnostics.value || showScanner.value || showDeletedHistory.value ||
   showItemForm.value || showMovementModal.value || showImport.value || showBulkEdit.value ||
-  showGradeAi.value || showBulkTransfer.value || showCountList.value || showBulkDelete.value || showSuggestionModal.value ||
-  showLabelTemplates.value || showGroupModal.value || !!gradeManagerItem.value ||
+  showGradesWorkspace.value || showBulkTransfer.value || showCountList.value || showBulkDelete.value || showSuggestionModal.value ||
+  showLabelTemplates.value || !!gradeManagerItem.value ||
   !!gradeManagerKey.value || !!imageModalItem.value || Object.hasOwn(route.query, 'item_id')
 )
 const suggestionModalName = ref('')
@@ -941,7 +874,6 @@ function toggleSelectionMode() {
   selectionMode.value = !selectionMode.value
   if (!selectionMode.value) {
     selectedIds.value = []
-    showGroupModal.value = false
   } else {
     if (!groupsLoaded.value) void loadGroups()
     if (canManageGrades.value) loadSuggestions()
@@ -1073,96 +1005,9 @@ function toggleSelection(id: string) {
   else selectedIds.value.splice(idx, 1)
 }
 
-// Items selected that are NOT already in a group — only these can be grouped
-const selectedUngrouped = computed(() =>
-  selectedIds.value.map(id => allVisibleItems.value.get(id)).filter((item): item is InventoryItem => !!item && !item.group_key)
-)
-// Items selected that ARE already in a group — will be excluded from grouping
-const selectedAlreadyGrouped = computed(() =>
-  selectedIds.value.map(id => allVisibleItems.value.get(id)).filter((item): item is InventoryItem => !!item?.group_key)
-)
-
-const groupNameSuggestion = computed(() => {
-  if (selectedIds.value.length < 2) return ''
-  const selected = inventoryStore.items.filter(i => selectedIds.value.includes(i.id))
-  if (!selected.length) return ''
-  const names = selected.map(i => i.name)
-  let prefix = names[0]
-  for (const name of names.slice(1)) {
-    let i = 0
-    while (i < prefix.length && i < name.length && prefix[i] === name[i]) i++
-    prefix = prefix.slice(0, i)
-  }
-  return prefix.trim().replace(/[-_\s]+$/, '')
-})
-
 watch(showItemForm, (open) => {
   if (open && !groupsLoaded.value) void loadGroups()
 })
-
-watch(showGroupModal, (val) => {
-  if (val) {
-    selectedExistingGroup.value = ''
-    bulkGroupSearch.value = ''
-    groupNameInput.value = groupNameSuggestion.value
-    void loadBulkGroupDirectory('')
-    nextTick(() => groupNameInputRef.value?.focus())
-  } else {
-    ++bulkDirectoryGeneration
-    if (bulkSearchTimer) clearTimeout(bulkSearchTimer)
-  }
-})
-
-watch(bulkGroupSearch, term => {
-  if (!showGroupModal.value) return
-  selectedExistingGroup.value = ''
-  if (bulkSearchTimer) clearTimeout(bulkSearchTimer)
-  bulkSearchTimer = setTimeout(() => { void loadBulkGroupDirectory(term) }, 250)
-})
-
-async function loadBulkGroupDirectory(term: string) {
-  const generation = ++bulkDirectoryGeneration
-  bulkDirectoryLoading.value = true
-  bulkDirectoryError.value = false
-  try {
-    const response = await inventoryAPI.getGradeDirectory(term)
-    if (generation === bulkDirectoryGeneration) bulkGroupChoices.value = response.groups
-  } catch {
-    if (generation === bulkDirectoryGeneration) bulkDirectoryError.value = true
-  } finally {
-    if (generation === bulkDirectoryGeneration) bulkDirectoryLoading.value = false
-  }
-}
-
-function bulkGroupOptionLabel(entry: InventoryGradeDirectoryEntry): string {
-  const sameTitle = bulkGroupChoices.value.filter(candidate => candidate.display_name === entry.display_name).length > 1
-  const count = entry.member_count === 1 ? tr('1 item') : tr('{count} itens', { count: entry.member_count })
-  return [entry.display_name, count, sameTitle ? `#${entry.group_key.slice(-6)}` : ''].filter(Boolean).join(' · ')
-}
-
-async function confirmGroup() {
-  if (readOnly.value) return
-  const key = selectedExistingGroup.value || groupNameInput.value.trim()
-  const name = selectedExistingGroup.value ? bulkGroupChoices.value.find(entry => entry.group_key === key)?.display_name || groupTitle(key) : key
-  if (!key || grouping.value) return
-  const idsToGroup = selectedUngrouped.value.map(i => i.id)
-  if (idsToGroup.length < (selectedExistingGroup.value ? 1 : 2)) return
-  grouping.value = true
-  try {
-    if (selectedExistingGroup.value && idsToGroup.length === 1) await inventoryAPI.attachItemToGrade(idsToGroup[0], key, null)
-    else await inventoryAPI.groupItems(idsToGroup, key)
-    showToast('{count} itens agrupados como "{name}"', 'success', { count: idsToGroup.length, name })
-    showGroupModal.value = false
-    groupNameInput.value = ''
-    groupMode.value = true
-    localStorage.setItem('inv_group_mode', 'true')
-    await Promise.all([reloadItems(), loadGroups()])
-  } catch (e: any) {
-    showToast(e.response?.data?.detail || 'Erro ao agrupar', 'error')
-  } finally {
-    grouping.value = false
-  }
-}
 
 function currencySymbol(c: string): string {
   const map: Record<string, string> = { PYG: 'G$', BRL: 'R$', USD: 'U$', EUR: '€' }

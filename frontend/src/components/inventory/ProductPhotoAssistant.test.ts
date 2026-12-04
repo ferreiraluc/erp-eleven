@@ -148,5 +148,15 @@ it('edits an existing image without uploading and still requires explicit paid c
   button('Remover fundo · grátis').click(); await nextTick(); await nextTick()
   expect(mock.cutoutPhoto).toHaveBeenCalledWith(image, expect.any(AbortSignal))
   button('Gerar 1 imagem com créditos').click(); await nextTick(); await nextTick()
-  expect(mock.generateCatalog).toHaveBeenCalledWith(image, expect.any(AbortSignal), [])
+  expect(mock.generateCatalog).toHaveBeenCalledWith(image, expect.any(AbortSignal), [], '')
+})
+
+it('sends the visual brief only with an explicit generation and freezes it while awaiting the result', async () => {
+  await mount({ photoOnly: true, initialImage: 'data:image/jpeg;base64,saved' }, false)
+  const prompt = document.querySelector<HTMLTextAreaElement>('.photo-brief textarea')!
+  prompt.value = 'Preservar o logo bordado; simular fundo cinza'
+  prompt.dispatchEvent(new Event('input', { bubbles: true })); await nextTick()
+  expect(mock.generateCatalog).not.toHaveBeenCalled()
+  button('Gerar no cabide').click(); await nextTick(); button('Gerar 1 imagem com créditos').click(); await nextTick(); await nextTick()
+  expect(mock.generateCatalog).toHaveBeenCalledWith('data:image/jpeg;base64,saved', expect.any(AbortSignal), [], prompt.value)
 })

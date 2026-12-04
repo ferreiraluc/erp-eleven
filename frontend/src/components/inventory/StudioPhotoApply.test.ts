@@ -90,7 +90,7 @@ beforeEach(async () => {
   root = document.createElement('div')
   document.body.append(root)
   app = createApp(StudioPhotoApply, {
-    job: { id: 'job', item_id: 'a', status: 'approved', product: items[0] } as unknown as StudioJob,
+    job: { id: 'job', item_id: 'a', status: 'approved', product: { ...items[0], targets: items.slice(0, 2) } } as unknown as StudioJob,
   }).use(createI18n({ legacy: false, locale: 'pt', messages: { pt: {} } }))
   app.mount(root)
   await flush()
@@ -152,9 +152,15 @@ it('retains manually selected products across search pages and reports preview f
   await flush()
   expect(mocks.photoPreview).toHaveBeenLastCalledWith(
     'job',
-    ['a', 'page-1', 'page-2'],
+    ['a', 'b', 'page-1', 'page-2'],
     'additional',
   )
   expect(root.querySelector('[role=alert]')?.textContent).toContain('Dados mudaram')
+  expect(mocks.applyPhoto).not.toHaveBeenCalled()
+})
+
+it('prefills the reviewed same-model/color targets without writing before confirmation', async () => {
+  button('Conferir aplicação').click(); await flush()
+  expect(mocks.photoPreview).toHaveBeenCalledWith('job', ['a', 'b'], 'additional')
   expect(mocks.applyPhoto).not.toHaveBeenCalled()
 })
