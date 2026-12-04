@@ -230,7 +230,7 @@ rodapé do login web. Não há publicação pública nas buscas das lojas nesta 
 A página tem recursos próprios, sem carregar o ERP ou exigir uma sessão, mas o
 aplicativo continua exigindo login e as mesmas permissões do servidor.
 
-- **Android:** APK privado definitivo **1.0.9**, com versão, tamanho e SHA-256,
+- **Android:** APK privado definitivo **1.0.10**, com versão, tamanho e SHA-256,
   assinado com chave de release estável. A identidade `com.elevenparispy.erp` é
   distinta do `.pilot`: instala separado do piloto e pede um novo login. Os dados
   continuam no ERP, sem migração ou cópia. Atualizações dessa versão devem preservar
@@ -549,3 +549,12 @@ podem ser capturados pela câmera ou escolhidos na galeria e abertos ampliados.
 A API continua exigindo conexão e confirmação de custo; não há geração offline.
 O APK incorpora essa interface, portanto a atualização do app é necessária.
 A instalação iOS segue pendente da assinatura Apple e dos perfis Ad Hoc.
+
+Origem do APK: `918e94a58457023721d0e133409a91ecc42aaa87`, revisão do PR #155.
+Compilação com FCM: `47331610841`. Arquivo: 45,985,579 bytes; SHA-256:
+`478385d67a476e7feabad2e5a1e5621d9b9d11d19318279bdebf2503d169d37d`.
+Assinatura v2/v3 com o certificado existente, package ID, versão/build, ausência de
+debug e handlers de push ativos conferidos. O simulador iOS também foi validado
+como 1.0.10 (11). Testes visuais usaram imagens sintéticas sem cobrança; não houve
+homologação de câmera ou entrega de push em aparelho físico nesta atualização.
+Release: https://github.com/ferreiraluc/erp-eleven/releases/tag/android-v1.0.10.
