@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "android": {
     "status": "ready",
-    "version": "1.0.8",
-    "url": "https://github.com/ferreiraluc/erp-eleven/releases/download/android-v1.0.8/Eleven-Android.apk",
-    "sizeBytes": 45956154,
-    "sha256": "2f6db2f35f04dfbb1087cc6063041f8c9da18f2bf915cf567938bfb98bc5f30d",
+    "version": "1.0.9",
+    "url": "https://github.com/ferreiraluc/erp-eleven/releases/download/android-v1.0.9/Eleven-Android.apk",
+    "sizeBytes": 45985579,
+    "sha256": "5d61603dc4c7df686a95e7f5a82e6924927248235b70dbb703ff98fdbeb24436",
     "minVersion": "Android 8 ou superior"
   },
   "ios": {

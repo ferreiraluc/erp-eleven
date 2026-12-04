@@ -230,7 +230,7 @@ rodapé do login web. Não há publicação pública nas buscas das lojas nesta 
 A página tem recursos próprios, sem carregar o ERP ou exigir uma sessão, mas o
 aplicativo continua exigindo login e as mesmas permissões do servidor.
 
-- **Android:** APK privado definitivo **1.0.8**, com versão, tamanho e SHA-256,
+- **Android:** APK privado definitivo **1.0.9**, com versão, tamanho e SHA-256,
   assinado com chave de release estável. A identidade `com.elevenparispy.erp` é
   distinta do `.pilot`: instala separado do piloto e pede um novo login. Os dados
   continuam no ERP, sem migração ou cópia. Atualizações dessa versão devem preservar
@@ -523,3 +523,18 @@ Em 04/12/2026, Lucas confirmou que a assinatura Apple ainda não foi concluída.
 O projeto iOS acompanha as mesmas alterações, mas a compilação de simulador não
 é instalador para iPhone. `/download` mantém iOS como `pending_enrollment` até
 existirem assinatura, aparelhos cadastrados e pacote Ad Hoc validado.
+
+Origem do APK `c4576ae447ba8847827cca08f93faae18433e20c`, validada no PR #153;
+compilação com FCM na execução `47315910399`. APK: 45.985.579 bytes; SHA-256:
+`5d61603dc4c7df686a95e7f5a82e6924927248235b70dbb703ff98fdbeb24436`.
+Assinatura v2/v3, certificado estável, package ID, versão/build, ausência de debug,
+recursos Firebase e chamadas ativas de push conferidos no arquivo final.
+Testes/lint/build Android e compilação iOS de simulador passaram, assim como os
+checks backend/frontend/print-agent/python-security do PR. A versão/build do
+`.app` de simulador também foi conferida. Não houve instalação física em aparelho
+da loja nem teste de entrega de push em dispositivo nesta atualização.
+
+Release: https://github.com/ferreiraluc/erp-eleven/releases/tag/android-v1.0.9.
+Instalar o APK por cima da versão anterior, sem desinstalar. A página `/download`
+passa a apontar para esse arquivo com seu tamanho e checksum; o histórico de
+releases anteriores permanece disponível.
