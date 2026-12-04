@@ -16,7 +16,7 @@ SAFE_VALUES = {'status', 'state', 'ativo', 'active', 'is_active', 'role', 'sales
                'sale_price', 'cost_price', 'label_status', 'tipo', 'aprovada',
                'group_key', 'stock_loja_before', 'stock_loja_after'}  # Grade moves retain before/after identities in product history.
 SECRET_FIELDS = {'senha_hash', 'auth_version', 'token_hash', 'token', 'webhook_secret',
-                 'document_pdf', 'pdf', 'image_data', 'additional_images', 'snapshot', 'payload', 'response', 'text',
+                 'document_pdf', 'pdf', 'image_data', 'additional_images', 'photo_references', 'snapshot', 'payload', 'response', 'text',
                  'content', 'data', 'raw_data', 'lines', 'config'}
 MODULES = {
     'usuarios': 'usuarios', 'users': 'usuarios', 'access': 'usuarios', 'auth': 'conta',

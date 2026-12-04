@@ -6,13 +6,17 @@ export interface ProductPhotoFields {
 export interface ProductPhotoAnalysis extends ProductPhotoFields {
   single_product: boolean; brand_evidence: string; size_evidence: string
 }
-export interface ProductPhotoResult extends ProductPhotoFields { image_data: string; original_image?: string; generated_image?: string }
+export interface GeneratedProductPhoto { color: string; image: string; original_color: boolean }
+export interface ProductPhotoResult extends ProductPhotoFields {
+  image_data: string; original_image?: string; generated_image?: string
+  generated_images?: GeneratedProductPhoto[]; photo_references?: string[]
+}
 export const photoStatus = async () => (await api.get<{ editing_available: boolean; model: string }>('/api/product-photo/status')).data
 export const analyzePhoto = async (image: string, signal: AbortSignal) =>
   (await api.post<ProductPhotoAnalysis>('/api/product-photo/analyze', { image }, { signal, timeout: 45000 })).data
-export const generateCatalog = async (image: string, signal: AbortSignal, references: string[] = [], instructions = '') =>
+export const generateCatalog = async (image: string, signal: AbortSignal, references: string[] = [], instructions = '', targetColor?: string) =>
   (await api.post<{ image: string; model: string; estimated_cost_usd: number | null }>(
-    '/api/product-photo/catalog', { image, references, instructions, confirmed: true }, { signal, timeout: 305000 })).data
+    '/api/product-photo/catalog', { image, references, instructions, confirmed: true, ...(targetColor !== undefined ? { target_color: targetColor } : {}) }, { signal, timeout: 305000 })).data
 
 export function photoError(error: unknown): string {
   const value = error as { response?: { data?: { detail?: unknown } } }

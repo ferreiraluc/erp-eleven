@@ -783,8 +783,28 @@ O atalho **Gerar foto no cabide** aparece em **Foto e etiqueta** e junto à foto
 **Conferência**, inclusive no celular. Ele reabre a foto já escolhida e a confirmação
 de custo; sem foto, pede a seleção ou captura primeiro. Os controles de edição
 ficam antes das prévias, no início do modal. Reabrir preserva a geração e o bloqueio
-contra repetição de uma tentativa paga. **Adicionar à conferência** preserva a original como principal e adiciona a geração
-aprovada como foto secundária. Recorte sem geração mantém o fluxo de seleção anterior.
+contra repetição de uma tentativa paga. **Adicionar à conferência** usa a geração
+aprovada como principal e mantém a original nas adicionais. Recorte sem geração mantém
+o fluxo de seleção anterior.
+
+**Outras cores para gerar** aceita cores separadas por vírgulas. A cor original entra
+sempre: bege + preto gera duas fotografias separadas do mesmo produto. Sinônimos
+(ex.: Preto/Black) não duplicam gerações. Cada cor exige uma chamada paga confirmada;
+a prévia informa a quantidade e reserva estimada de US$ 2 por imagem. O limite é o
+espaço disponível na galeria de cinco fotos, preservando as existentes e a original.
+A primeira geração vira principal; pode-se escolher outra geração como capa. Na
+criação de grades, cada cor recebe a geração correspondente quando disponível.
+As chamadas são sequenciais: a primeira falha interrompe o restante, conserva os
+resultados concluídos e não repete automaticamente uma cobrança incerta.
+
+Fotos de detalhes têm botões separados **Tirar foto** (câmera nativa no app) e
+**Galeria de detalhes**. Toque numa miniatura para ampliá-la. Ao aplicar e salvar o
+produto, a original e até quatro detalhes ficam em `photo_references`, separados
+dos cinco espaços da galeria comercial. Reabrir o editor recupera essas referências;
+duplicação e criação de grades também as preservam. A coluna JSON é nullable e
+carregada sob demanda pelo endpoint de fotos com `include_references=true`, nunca
+na listagem ou cache de consulta. O estúdio reutiliza essas referências reais quando
+presentes, em vez da capa gerada. Fotos antigas não ganham referências retroativamente.
 
 `OPENAI_API_KEY` existe somente no backend, via ambiente ou `/etc/secrets/openai.env`
 no Render. Desde 03/12/2026, `PRODUCT_PHOTO_IMAGE_MODEL` padrão é

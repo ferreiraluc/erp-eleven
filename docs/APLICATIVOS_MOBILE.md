@@ -538,3 +538,14 @@ Release: https://github.com/ferreiraluc/erp-eleven/releases/tag/android-v1.0.9.
 Instalar o APK por cima da versão anterior, sem desinstalar. A página `/download`
 passa a apontar para esse arquivo com seu tamanho e checksum; o histórico de
 releases anteriores permanece disponível.
+
+
+### Mobile 1.0.10 — fotos por cor e detalhes reutilizáveis
+
+Android e projeto iOS usam versão 1.0.10, build 11. O editor do cadastro permite
+pedir cores adicionais, gerar uma foto por cor e escolher a geração como principal.
+A original e até quatro fotos de detalhes ficam salvas com o produto. Os detalhes
+podem ser capturados pela câmera ou escolhidos na galeria e abertos ampliados.
+A API continua exigindo conexão e confirmação de custo; não há geração offline.
+O APK incorpora essa interface, portanto a atualização do app é necessária.
+A instalação iOS segue pendente da assinatura Apple e dos perfis Ad Hoc.

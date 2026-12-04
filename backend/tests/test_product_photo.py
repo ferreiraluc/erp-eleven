@@ -137,3 +137,34 @@ def test_multi_reference_response_records_usage_and_sanitizes_output(monkeypatch
     monkeypatch.setattr(settings, 'PRODUCT_PHOTO_IMAGE_MODEL', 'gpt-image-1-mini')
     with pytest.raises(service.PhotoError, match='edit_unavailable'): service.edit_catalog(ref)
     assert len(calls) == 1
+
+
+
+def test_color_variants_have_separate_paid_cache_keys_and_reuse_each_result(client, monkeypatch):
+    from app.schemas.product_photo import PhotoEditResponse
+    calls = []
+    def edit(image, **kwargs):
+        calls.append(kwargs)
+        return PhotoEditResponse(image=picture('JPEG'), model='test')
+    monkeypatch.setattr(service, 'edit_catalog', edit)
+    for color in ('', 'Preto', '', 'Preto'):
+        response = client.post('/photo/catalog', json={'image': picture(), 'confirmed': True, 'target_color': color})
+        assert response.status_code == 200, response.text
+    assert [call['target_color'] for call in calls] == ['', 'Preto']
+    assert client.post('/photo/catalog', json={'image': picture(), 'confirmed': True, 'target_color': 'X' * 51}).status_code == 422
+    assert len(calls) == 2
+
+
+def test_explicit_color_request_keeps_one_product_and_overrides_free_text_color_requests(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, 'OPENAI_API_KEY', 'isolated-test-only')
+    calls = []
+    def post(url, **kwargs):
+        calls.append(kwargs['json']); raise RuntimeError('stop before provider')
+    monkeypatch.setattr(service.requests, 'post', post)
+    for color in ('', 'Preto'):
+        with pytest.raises(service.PhotoError):
+            service.edit_catalog(prepare_label_image(picture()), target_color=color, instructions='bege e preto juntos')
+    assert all(call['n'] == 1 and 'never a collage' in call['prompt'] for call in calls)
+    assert 'Keep the original color' in calls[0]['prompt']
+    assert 'target color (JSON data): "Preto"' in calls[1]['prompt']

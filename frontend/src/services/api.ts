@@ -620,6 +620,7 @@ export interface InventoryItem {
   image_data?: string | null
   /** Write-only gallery draft; fetched separately from catalog/detail responses. */
   additional_images?: string[] | null
+  photo_references?: string[] | null
   has_image?: boolean | null
   brand?: string | null
   group_key?: string | null
@@ -723,8 +724,8 @@ export const inventoryAPI = {
   getThumbnail: (id: string): Promise<{ image_data: string | null }> =>
     api.get(`/api/inventory/items/${id}/thumbnail`).then(res => res.data),
 
-  getItemPhotos: (id: string, signal?: AbortSignal): Promise<{ additional_images: string[] }> =>
-    api.get(`/api/inventory/items/${id}/photos`, { signal }).then(res => res.data),
+  getItemPhotos: (id: string, signal?: AbortSignal, includeReferences = false): Promise<{ additional_images: string[]; photo_references?: string[] }> =>
+    api.get(`/api/inventory/items/${id}/photos`, { signal, ...(includeReferences ? { params: { include_references: true } } : {}) }).then(res => res.data),
 
   getThumbnails: (ids: string[]): Promise<{ thumbnails: Record<string, { image_data: string | null }>; retry_ids: string[] }> =>
     api.get('/api/inventory/items/thumbnails', { params: { ids }, paramsSerializer: { indexes: null } }).then(res => res.data),

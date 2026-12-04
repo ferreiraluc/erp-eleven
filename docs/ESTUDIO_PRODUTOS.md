@@ -35,8 +35,9 @@ O fluxo de venda, estoque e impressoras não é modificado.
    conferir novamente. Repetir a mesma confirmação não reaplica a operação. As cópias
    continuam identificadas como imagens de IA e não viram novas referências originais.
 
-O atalho de foto do cadastro também aceita várias referências, mantém a original
-como principal e adiciona a geração aprovada à galeria. Sua chamada antiga continua
+O atalho de foto do cadastro aceita várias cores e referências, usa a geração
+aprovada como principal e mantém a original nas adicionais. A original e até quatro
+detalhes são salvos separadamente e reutilizados pelo editor e pelo estúdio. Sua chamada antiga continua
 síncrona e com deduplicação temporária; a fila durável é exclusiva do estúdio.
 
 ## Modelo, custos e fidelidade
