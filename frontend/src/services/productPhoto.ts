@@ -6,19 +6,19 @@ export interface ProductPhotoFields {
 export interface ProductPhotoAnalysis extends ProductPhotoFields {
   single_product: boolean; brand_evidence: string; size_evidence: string
 }
-export interface ProductPhotoResult extends ProductPhotoFields { image_data: string; original_image?: string }
+export interface ProductPhotoResult extends ProductPhotoFields { image_data: string; original_image?: string; generated_image?: string }
 export const photoStatus = async () => (await api.get<{ editing_available: boolean; model: string }>('/api/product-photo/status')).data
 export const analyzePhoto = async (image: string, signal: AbortSignal) =>
   (await api.post<ProductPhotoAnalysis>('/api/product-photo/analyze', { image }, { signal, timeout: 45000 })).data
-export const generateCatalog = async (image: string, signal: AbortSignal) =>
+export const generateCatalog = async (image: string, signal: AbortSignal, references: string[] = []) =>
   (await api.post<{ image: string; model: string; estimated_cost_usd: number | null }>(
-    '/api/product-photo/catalog', { image, confirmed: true }, { signal, timeout: 145000 })).data
+    '/api/product-photo/catalog', { image, references, confirmed: true }, { signal, timeout: 305000 })).data
 
 export function photoError(error: unknown): string {
   const value = error as { response?: { data?: { detail?: unknown } } }
   const code = value.response?.data?.detail
   return typeof code === 'string' && ['invalid_image', 'analysis_unavailable', 'invalid_analysis', 'in_progress',
-    'rate_limit', 'edit_unavailable', 'edit_uncertain', 'provider_error'].includes(code) ? code : 'provider_error'
+    'rate_limit', 'edit_unavailable', 'edit_uncertain', 'provider_rejected', 'provider_error'].includes(code) ? code : 'provider_error'
 }
 
 export function imageElement(url: string): Promise<HTMLImageElement> {

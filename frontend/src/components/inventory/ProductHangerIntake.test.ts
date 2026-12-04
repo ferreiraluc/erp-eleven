@@ -15,13 +15,14 @@ const button = (text: string, scope: ParentNode = document) => {
   return found
 }
 async function click(text: string, scope?: ParentNode) { button(text, scope).click(); await nextTick(); await nextTick() }
+async function approvePhoto() { const check = document.querySelector('.photo-reviewed input') as HTMLInputElement; check.checked = true; check.dispatchEvent(new Event('change', { bubbles: true })); await nextTick() }
 async function upload() {
   const file = document.querySelector('.photo-dialog input[type=file]') as HTMLInputElement
   Object.defineProperty(file, 'files', { value: [new File(['fixture'], 'garment.jpg', { type: 'image/jpeg' })] })
   file.dispatchEvent(new Event('change', { bubbles: true })); await nextTick(); await nextTick()
 }
 beforeEach(async () => {
-  mock.photoStatus.mockResolvedValue({ editing_available: true, model: 'gpt-image-1-mini' })
+  mock.photoStatus.mockResolvedValue({ editing_available: true, model: 'gpt-image-2.6-sunburst' })
   mock.preparePhoto.mockResolvedValue('data:image/jpeg;base64,original')
   mock.catalogForStorage.mockImplementation(async image => image)
   mock.generateCatalog.mockResolvedValue({ image: 'data:image/jpeg;base64,hanger', estimated_cost_usd: null })
@@ -42,9 +43,10 @@ describe('Hanger image in unified intake', () => {
     expect(button('Gerar 1 imagem com créditos').disabled).toBe(false)
     expect(mock.generateCatalog).not.toHaveBeenCalled()
     await click('Gerar 1 imagem com créditos')
-    expect(mock.generateCatalog).toHaveBeenCalledWith('data:image/jpeg;base64,original', expect.any(AbortSignal))
-    await click('Adicionar à conferência')
-    expect(root.querySelector('.intake-thumbnail')?.getAttribute('src')).toBe('data:image/jpeg;base64,hanger')
+    expect(mock.generateCatalog).toHaveBeenCalledWith('data:image/jpeg;base64,original', expect.any(AbortSignal), [])
+    expect(button('Adicionar à conferência').disabled).toBe(true)
+    await approvePhoto(); await click('Adicionar à conferência')
+    expect(root.querySelector('.intake-thumbnail')?.getAttribute('src')).toBe('data:image/jpeg;base64,original')
     expect(mock.createItem).not.toHaveBeenCalled()
     await click('Conferir dados')
     const name = root.querySelector('input[placeholder="Nome do produto"]') as HTMLInputElement
@@ -52,7 +54,7 @@ describe('Hanger image in unified intake', () => {
     const review = root.querySelector('.intake-review-check input') as HTMLInputElement
     review.checked = true; review.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
     await click('Continuar para estoque'); await click('Criar')
-    expect(mock.createItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Polo manual', image_data: 'data:image/jpeg;base64,hanger' }))
+    expect(mock.createItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Polo manual', image_data: 'data:image/jpeg;base64,original', additional_images: ['data:image/jpeg;base64,hanger'] }))
     expect(mock.analyzePhoto).not.toHaveBeenCalled()
   })
 
@@ -62,7 +64,7 @@ describe('Hanger image in unified intake', () => {
     name.value = 'Minha correção'; name.dispatchEvent(new Event('input', { bubbles: true })); await nextTick()
     await click('Gerar foto no cabide', root)
     expect(mock.preparePhoto).toHaveBeenCalledTimes(1)
-    await click('Gerar 1 imagem com créditos'); await click('Adicionar à conferência'); await click('Conferir dados')
+    await click('Gerar 1 imagem com créditos'); await approvePhoto(); await click('Adicionar à conferência'); await click('Conferir dados')
     expect((root.querySelector('input[placeholder="Nome do produto"]') as HTMLInputElement).value).toBe('Minha correção')
     await click('Gerar foto no cabide', root)
     expect(button('Gerar no cabide').disabled).toBe(true)

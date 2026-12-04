@@ -503,7 +503,7 @@
       </div>
     </div>
 
-    <ProductPhotoAssistant v-if="photoOpened && !readOnly" :open="showProductPhoto" :start-with-hanger="startWithHanger" :initial-image="photoSeed" draft @result="onProductPhotoResult" @close="showProductPhoto = false" />
+    <ProductPhotoAssistant v-if="photoOpened && !readOnly" :open="showProductPhoto" :start-with-hanger="startWithHanger" :initial-image="photoSeed" :apply-hint="photoApplyError" draft @result="onProductPhotoResult" @close="showProductPhoto = false" />
     <BarcodeScanner v-if="showScanner && !readOnly" @barcode-detected="onBarcodeDetected" @close="showScanner = false" />
     <OcrScanner v-if="labelOpened && !readOnly" :open="showOcr" :reference-brand="form.brand" draft @result="onOcrResult" @close="showOcr = false" />
     <LabelTemplatesModal v-if="showLabelTemplates && !readOnly" @close="showLabelTemplates = false" />
@@ -952,6 +952,7 @@ const form = reactive({
 
 const errors = reactive<Record<string, string>>({})
 const submitError = ref('')
+const photoApplyError = ref('')
 
 async function loadGallery() {
   const source = props.item || props.duplicateContext?.source
@@ -1322,6 +1323,12 @@ function resolveConflict(conflict: IntakeConflict, useSuggestion: boolean) {
   intakeReviewed.value = false
 }
 function onProductPhotoResult(result: ProductPhotoResult) {
+  photoApplyError.value = ''
+  if (result.generated_image && !form.additional_images.includes(result.generated_image) && form.additional_images.length >= 4) {
+    photoApplyError.value = 'A galeria já tem 5 fotos. Libere uma foto adicional antes de aplicar a geração.'
+    return
+  }
+  if (result.generated_image && !form.additional_images.includes(result.generated_image)) form.additional_images = [...form.additional_images, result.generated_image]
   addSuggestions(result, 'photo')
   form.image_data = result.image_data
   reviewOriginal.value = result.original_image || ''

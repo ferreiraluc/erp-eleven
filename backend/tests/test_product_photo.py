@@ -93,10 +93,11 @@ def test_failed_or_overlapping_edit_is_not_repeated():
     assert len(calls) == 1
 
 
-def test_provider_request_is_single_low_cost_and_hides_failure(monkeypatch):
+def test_provider_request_is_single_high_quality_and_hides_failure(monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, 'OPENAI_API_KEY', 'test-private-secret')
-    monkeypatch.setattr(settings, 'PRODUCT_PHOTO_IMAGE_MODEL', 'gpt-image-1-mini')
+    monkeypatch.setattr(settings, 'PRODUCT_PHOTO_IMAGE_MODEL', 'gpt-image-2.6-sunburst')
+    monkeypatch.setattr(settings, 'PRODUCT_PHOTO_QUALITY', 'high')
     calls = []
     def post(url, **kwargs):
         calls.append(kwargs)
@@ -106,6 +107,33 @@ def test_provider_request_is_single_low_cost_and_hides_failure(monkeypatch):
         service.edit_catalog(prepare_label_image(picture()))
     assert len(calls) == 1
     data = calls[0]['json']
-    assert data['model'] == 'gpt-image-1-mini' and data['n'] == 1 and data['quality'] == 'low'
-    assert data['size'] == '1024x1024' and len(data['images']) == 1
+    assert data['model'] == 'gpt-image-2.6-sunburst' and data['n'] == 1 and data['quality'] == 'high'
+    assert data['size'] == '1536x1536' and len(data['images']) == 1
     assert calls[0]['allow_redirects'] is False
+
+
+def test_multi_reference_response_records_usage_and_sanitizes_output(monkeypatch):
+    import json
+    from app.config import settings
+    monkeypatch.setattr(settings, 'OPENAI_API_KEY', 'unit-test-only')
+    monkeypatch.setattr(settings, 'PRODUCT_PHOTO_IMAGE_MODEL', 'gpt-image-2.6-sunburst')
+    monkeypatch.setattr(settings, 'PRODUCT_PHOTO_QUALITY', 'high')
+    calls = []
+    class Response:
+        status_code = 200
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def iter_content(self, *args):
+            yield json.dumps({'data': [{'b64_json': picture('JPEG').split(',', 1)[1]}],
+                'usage': {'input_tokens_details': {'text_tokens': 100, 'image_tokens': 200}, 'output_tokens': 1000}}).encode()
+    def post(url, **kwargs): calls.append(kwargs['json']); return Response()
+    monkeypatch.setattr(service.requests, 'post', post)
+    ref = prepare_label_image(picture())
+    result = service.edit_catalog(ref, [ref], style='ghost', metadata={'name':'Camisa', 'cost_price':'secret'})
+    assert result.estimated_cost_usd == .0321
+    assert len(calls[0]['images']) == 2 and 'secret' not in calls[0]['prompt']
+    assert 'Invisible mannequin' in calls[0]['prompt']
+    assert result.image.startswith('data:image/jpeg;base64,')
+    monkeypatch.setattr(settings, 'PRODUCT_PHOTO_IMAGE_MODEL', 'gpt-image-1-mini')
+    with pytest.raises(service.PhotoError, match='edit_unavailable'): service.edit_catalog(ref)
+    assert len(calls) == 1

@@ -99,6 +99,7 @@ a foto original somente do produto de origem, reduzindo a memória da operação
 - [Escopo e regras do produto](docs/ESCOPO.md): funcionalidades, limites e decisões da loja.
 - [Arquitetura e mapa do código](docs/ARQUITETURA.md): onde alterar cada módulo, dados e processos.
 - [Desenvolvimento e validação](docs/DESENVOLVIMENTO.md): ambiente local, banco, testes e build.
+- [Estúdio de produtos](docs/ESTUDIO_PRODUTOS.md): imagens por referências, lotes pagos, revisão e arquivo privado opcional.
 - [Deploy e operação](docs/OPERACAO.md): Render, variáveis, workers, horários, diagnóstico, proteções SRE e recuperação por backup cifrado.
 - [Índice completo dos guias](docs/README.md): bot, impressão, endereços e BI.
 - [Acesso individual e auditoria](docs/ACESSO_AUDITORIA.md): sessões, permissões, senhas e uso das telas.

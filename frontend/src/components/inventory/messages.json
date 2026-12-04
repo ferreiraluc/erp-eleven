@@ -3212,5 +3212,269 @@
   "{matching} de {count} variações correspondem aos filtros": ["{matching} de {count} variantes coinciden con los filtros", "{matching} of {count} variants match the filters"],
   "Carregando categorias...": ["Cargando categorías...", "Loading categories..."],
   "Não foi possível carregar as categorias. Você pode digitar ou tentar novamente.": ["No se pudieron cargar las categorías. Puede escribir o volver a intentarlo.", "Could not load categories. You can type or try again."],
-  "Limpar filtros": ["Limpiar filtros", "Clear filters"]
+  "Limpar filtros": ["Limpiar filtros", "Clear filters"],
+  "Estúdio de produtos": [
+    "Estudio de productos",
+    "Product studio"
+  ],
+  "Seu produto, em cada detalhe": [
+    "Tu producto, en cada detalle",
+    "Your product, in every detail"
+  ],
+  "Criar imagens": [
+    "Crear imágenes",
+    "Create images"
+  ],
+  "Revisar": [
+    "Revisar",
+    "Review"
+  ],
+  "Aprovadas": [
+    "Aprobadas",
+    "Approved"
+  ],
+  "Como apresentar o produto": [
+    "Cómo presentar el producto",
+    "Product presentation"
+  ],
+  "No cabide": [
+    "En percha",
+    "On a hanger"
+  ],
+  "Manequim invisível": [
+    "Maniquí invisible",
+    "Invisible mannequin"
+  ],
+  "Boiserie": [
+    "Boiserie",
+    "Boiserie"
+  ],
+  "Produto inteiro · fundo branco": [
+    "Producto completo · fondo blanco",
+    "Whole product · white background"
+  ],
+  "Volume natural · fundo branco": [
+    "Volumen natural · fondo blanco",
+    "Natural volume · white background"
+  ],
+  "Cabide · parede neutra com molduras": [
+    "Percha · pared neutra con molduras",
+    "Hanger · neutral paneled wall"
+  ],
+  "Orçamento do lote · US$": [
+    "Presupuesto del lote · US$",
+    "Batch budget · US$"
+  ],
+  "Gerar nova versão mesmo quando já houver uma imagem desse estilo": [
+    "Generar otra versión aunque ya exista una imagen de este estilo",
+    "Generate another version even if this style already exists"
+  ],
+  "Aguardando imagens": [
+    "Pendientes de imágenes",
+    "Awaiting images"
+  ],
+  "Preparar próximo lote do catálogo": [
+    "Preparar el siguiente lote del catálogo",
+    "Prepare next catalog batch"
+  ],
+  "Produtos selecionados": [
+    "Productos seleccionados",
+    "Selected products"
+  ],
+  "Produto, marca ou código interno": [
+    "Producto, marca o código interno",
+    "Product, brand or internal code"
+  ],
+  "Conferir selecionados": [
+    "Revisar seleccionados",
+    "Review selection"
+  ],
+  "Mais detalhes deste produto": [
+    "Más detalles de este producto",
+    "More details of this product"
+  ],
+  "Conferir lote selecionado": [
+    "Revisar lote seleccionado",
+    "Review selected batch"
+  ],
+  "Lote de imagens": [
+    "Lote de imágenes",
+    "Image batch"
+  ],
+  "imagens": [
+    "imágenes",
+    "images"
+  ],
+  "Reserva": [
+    "Reserva",
+    "Reserve"
+  ],
+  "Custo medido": [
+    "Costo medido",
+    "Measured cost"
+  ],
+  "sem medição confirmada": [
+    "sin medición confirmada",
+    "without confirmed usage"
+  ],
+  "referências": [
+    "referencias",
+    "references"
+  ],
+  "Iniciar lote": [
+    "Iniciar lote",
+    "Start batch"
+  ],
+  "Cancelar imagens ainda não iniciadas": [
+    "Cancelar imágenes aún no iniciadas",
+    "Cancel images not yet started"
+  ],
+  "Banco de imagens aprovadas": [
+    "Banco de imágenes aprobadas",
+    "Approved image library"
+  ],
+  "Histórico de gerações": [
+    "Historial de generaciones",
+    "Generation history"
+  ],
+  "Compare antes de aprovar": [
+    "Compara antes de aprobar",
+    "Compare before approving"
+  ],
+  "Nenhuma imagem nesta lista.": [
+    "No hay imágenes en esta lista.",
+    "No images in this list."
+  ],
+  "Custo não confirmado": [
+    "Costo no confirmado",
+    "Unconfirmed cost"
+  ],
+  "Comparar e revisar": [
+    "Comparar y revisar",
+    "Compare and review"
+  ],
+  "Ver e baixar": [
+    "Ver y descargar",
+    "View and download"
+  ],
+  "Lotes recentes": [
+    "Lotes recientes",
+    "Recent batches"
+  ],
+  "Imagem gerada por IA": [
+    "Imagen generada por IA",
+    "AI-generated image"
+  ],
+  "Baixar imagem": [
+    "Descargar imagen",
+    "Download image"
+  ],
+  "Descartar geração": [
+    "Descartar generación",
+    "Discard generation"
+  ],
+  "Adicionar como foto secundária": [
+    "Añadir como foto secundaria",
+    "Add as secondary photo"
+  ],
+  "Não foi possível exportar a imagem. Tente novamente.": [
+    "No se pudo exportar la imagen. Inténtalo de nuevo.",
+    "Could not export the image. Try again."
+  ],
+  "Foto secundária adicionada. A principal foi preservada.": [
+    "Foto secundaria añadida. Se conservó la principal.",
+    "Secondary photo added. The primary was preserved."
+  ],
+  "Geração descartada. As originais foram preservadas.": [
+    "Generación descartada. Se conservaron las originales.",
+    "Generation discarded. Originals were preserved."
+  ],
+  "Prévia": [
+    "Vista previa",
+    "Preview"
+  ],
+  "Aprovada": [
+    "Aprobada",
+    "Approved"
+  ],
+  "Descartada": [
+    "Descartada",
+    "Discarded"
+  ],
+  "Não gerada": [
+    "No generada",
+    "Not generated"
+  ],
+  "Resultado não confirmado": [
+    "Resultado no confirmado",
+    "Unconfirmed result"
+  ],
+  "Gerando": [
+    "Generando",
+    "Generating"
+  ],
+  "Processando": [
+    "Procesando",
+    "Processing"
+  ],
+  "Pausado": [
+    "Pausado",
+    "Paused"
+  ],
+  "Use as fotos reais como referência. Compare e aprove uma nova imagem sem substituir a principal.": [
+    "Usa las fotos reales como referencia. Compara y aprueba una nueva imagen sin sustituir la principal.",
+    "Use real photos as references. Compare and approve a new image without replacing the primary."
+  ],
+  "Até US$ 50 por lote. A prévia usa uma reserva conservadora de US$ 2 por imagem; o custo medido aparece após a geração.": [
+    "Hasta US$ 50 por lote. La vista previa reserva US$ 2 por imagen de forma conservadora; el costo medido aparece después.",
+    "Up to US$ 50 per batch. The preview conservatively reserves US$ 2 per image; measured cost appears after generation."
+  ],
+  "Um produto com dois estilos gera duas imagens. A cobrança final é da OpenAI; o processamento para antes da próxima imagem se o orçamento não comportar a reserva.": [
+    "Un producto con dos estilos genera dos imágenes. OpenAI realiza el cobro final; el proceso se detiene antes de la siguiente imagen si el presupuesto no cubre la reserva.",
+    "Two styles generate two images per product. OpenAI determines the final charge; processing stops before the next image if the budget cannot cover its reserve."
+  ],
+  "Completa os estilos que faltam nos produtos com foto, respeitando o orçamento.": [
+    "Completa los estilos pendientes de productos con foto, respetando el presupuesto.",
+    "Fills missing styles for products with photos, within the budget."
+  ],
+  "As fotos cadastradas já serão usadas. Adicione até 4 closes de logos, tecido e acabamento do mesmo produto e da mesma cor.": [
+    "Se usarán las fotos guardadas. Añade hasta 4 primeros planos de logos, tejido y acabados del mismo producto y color.",
+    "Saved photos are included. Add up to 4 close-ups of logos, fabric and finishing for the same product and color."
+  ],
+  "Conferi os produtos e autorizo estas gerações pagas dentro do orçamento informado.": [
+    "Revisé los productos y autorizo estas generaciones pagadas dentro del presupuesto indicado.",
+    "I reviewed the products and authorize these paid generations within the stated budget."
+  ],
+  "A IA pode alterar detalhes. Nenhuma imagem será aplicada ao produto antes da sua revisão.": [
+    "La IA puede alterar detalles. Ninguna imagen se aplicará antes de tu revisión.",
+    "AI may alter details. No image will be applied before your review."
+  ],
+  "A fila continua no servidor. Você pode sair desta tela e voltar para revisar.": [
+    "La cola continúa en el servidor. Puedes salir y volver para revisar.",
+    "The queue continues on the server. You can leave and return to review."
+  ],
+  "Confira letras do logo, estampa, cor, costuras, botões e proporções. Detalhes invisíveis nas referências não podem ser garantidos.": [
+    "Revisa letras del logo, estampado, color, costuras, botones y proporciones. No se garantizan detalles invisibles en las referencias.",
+    "Check logo lettering, print, color, seams, buttons and proportions. Details unseen in the references cannot be guaranteed."
+  ],
+  "Comparei com as fotos reais e esta imagem representa corretamente o produto.": [
+    "Comparé con las fotos reales y esta imagen representa correctamente el producto.",
+    "I compared against the real photos and this image accurately represents the product."
+  ],
+  "OneDrive conectado: imagens aprovadas serão arquivadas após verificação.": [
+    "OneDrive conectado: se archivarán las imágenes aprobadas tras verificarlas.",
+    "OneDrive connected: approved images will be archived after verification."
+  ],
+  "Armazenamento local do estúdio ativo. OneDrive ainda não configurado.": [
+    "Almacenamiento local del estudio activo. OneDrive aún no configurado.",
+    "Local studio storage active. OneDrive is not configured yet."
+  ],
+  "Algumas cópias no OneDrive falharam. As imagens continuam preservadas no servidor.": [
+    "Fallaron algunas copias en OneDrive. Las imágenes siguen guardadas en el servidor.",
+    "Some OneDrive copies failed. The images remain preserved on the server."
+  ],
+  "Gerar fotos": [
+    "Generar fotos",
+    "Generate photos"
+  ]
 }

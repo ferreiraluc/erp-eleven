@@ -25,7 +25,16 @@ class Settings:
     WONCA_API_KEY: str = os.getenv("WONCA_API_KEY", "")
     ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-    PRODUCT_PHOTO_IMAGE_MODEL: str = os.getenv("PRODUCT_PHOTO_IMAGE_MODEL", "gpt-image-1-mini")
+    PRODUCT_PHOTO_IMAGE_MODEL: str = os.getenv("PRODUCT_PHOTO_IMAGE_MODEL", "gpt-image-2.6-sunburst")
+    PRODUCT_PHOTO_QUALITY: str = os.getenv("PRODUCT_PHOTO_QUALITY", "high")
+    PRODUCT_STUDIO_ENABLED: bool = os.getenv("PRODUCT_STUDIO_ENABLED", "true").lower() == "true"
+    PRODUCT_STUDIO_STORAGE_MB: int = int(os.getenv("PRODUCT_STUDIO_STORAGE_MB", "500"))
+    PRODUCT_MEDIA_ONEDRIVE_TENANT: str = os.getenv('PRODUCT_MEDIA_ONEDRIVE_TENANT', 'common')
+    PRODUCT_MEDIA_ONEDRIVE_CLIENT_ID: str = os.getenv('PRODUCT_MEDIA_ONEDRIVE_CLIENT_ID', '')
+    PRODUCT_MEDIA_ONEDRIVE_CLIENT_SECRET: str = os.getenv('PRODUCT_MEDIA_ONEDRIVE_CLIENT_SECRET', '')
+    PRODUCT_MEDIA_ONEDRIVE_REFRESH_TOKEN: str = os.getenv('PRODUCT_MEDIA_ONEDRIVE_REFRESH_TOKEN', '')
+    PRODUCT_MEDIA_ONEDRIVE_DRIVE_ID: str = os.getenv('PRODUCT_MEDIA_ONEDRIVE_DRIVE_ID', '')
+    PRODUCT_MEDIA_ONEDRIVE_FOLDER_ID: str = os.getenv('PRODUCT_MEDIA_ONEDRIVE_FOLDER_ID', '')
     VISION_PROVIDER: str = os.getenv("VISION_PROVIDER", "auto").strip().lower()
     DEEPSEEK_VISION_MODEL: str = os.getenv("DEEPSEEK_VISION_MODEL", "deepseek-flash")
     ASSISTANT_ENABLED: bool = os.getenv("ASSISTANT_ENABLED", "false").lower() == "true"

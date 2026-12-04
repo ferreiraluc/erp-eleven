@@ -22,9 +22,15 @@
               <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="!original || !!busy || !!cutout" @click="removeBackground">{{ t('remove') }}</button>
             </div>
             <div v-if="confirmPaid" class="photo-paid">
-              <p>{{ t('paid') }}</p><p v-if="model === 'gpt-image-1-mini'">{{ t('miniCost') }}</p>
+              <p>{{ t('paid') }}</p><small>{{ model }}</small>
               <div class="photo-actions"><button type="button" class="erp-button erp-button--primary erp-button--sm" :disabled="!!busy || !editingAvailable" @click="generate">{{ t('paidConfirm') }}</button>
               <button type="button" class="erp-button erp-button--ghost erp-button--sm" :disabled="!!busy" @click="confirmPaid = false">{{ t('back') }}</button></div>
+            </div>
+            <div v-if="original" class="photo-references">
+              <p class="photo-hint">{{ t('referencesHint') }}</p>
+              <div class="photo-actions"><figure v-for="(reference, index) in references" :key="index"><img :src="reference" :alt="t('original')" /><button type="button" :aria-label="t('removeReference')" :disabled="!!busy || editAttempted" @click="references.splice(index, 1)">×</button></figure>
+                <button type="button" class="erp-button erp-button--secondary erp-button--sm" :disabled="!!busy || editAttempted || references.length >= 4" @click="chooseReferences">{{ t('addReferences') }}</button></div>
+              <input ref="referenceInput" hidden type="file" accept="image/jpeg,image/png,image/webp" multiple @change="uploadReferences" />
             </div>
             <p v-if="original && !editingAvailable" class="photo-hint">{{ t('edit_unavailable') }}</p>
           </section>
@@ -53,8 +59,8 @@
             </div>
           </div>
         </div>
-        <footer class="erp-dialog__footer" v-if="original"><label v-if="!draft && !photoOnly" class="photo-reviewed"><input v-model="reviewed" type="checkbox" :disabled="!!busy" />{{ t('reviewed') }}</label>
-          <p>{{ applyHint || t(photoOnly ? 'photoNext' : draft ? 'draftNext' : 'next') }}</p><button type="button" class="erp-button erp-button--primary" :disabled="(!draft && !photoOnly && (!reviewed || !fields.name.trim())) || !!busy" @click="apply">{{ t(photoOnly ? 'photoUse' : draft ? 'draftUse' : 'use') }}</button></footer>
+        <footer class="erp-dialog__footer" v-if="original"><label v-if="selected === 'hanger' || (!draft && !photoOnly)" class="photo-reviewed"><input v-model="reviewed" type="checkbox" :disabled="!!busy" />{{ t('reviewed') }}</label>
+          <p>{{ applyHint || t(photoOnly ? 'photoNext' : draft ? 'draftNext' : 'next') }}</p><button type="button" class="erp-button erp-button--primary" :disabled="(selected === 'hanger' && !reviewed) || (!draft && !photoOnly && (!reviewed || !fields.name.trim())) || !!busy" @click="apply">{{ t(photoOnly ? 'photoUse' : draft ? 'draftUse' : 'use') }}</button></footer>
       </section>
     </div>
   </Teleport>
@@ -65,6 +71,7 @@ import { vErpDialog } from '@/directives/erpDialog'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { productPhotoMessages } from './productPhotoMessages'
+import { prepareGalleryFile } from '@/services/productGallery'
 import { nativePhotoErrorText, nativePhotoSession, selectNativePhotos, usesNativePhotos, type NativePhotoSource } from '@/services/nativePhotos'
 import { analyzePhoto, catalogForStorage, cutoutPhoto, generateCatalog, photoError, photoStatus, preparePhoto,
   type ProductPhotoFields, type ProductPhotoResult } from '@/services/productPhoto'
@@ -76,6 +83,7 @@ const blank = (): ProductPhotoFields => ({ name: '', brand: '', category: '', co
 const fields = reactive(blank())
 const fileInput = ref<HTMLInputElement>(), cameraInput = ref<HTMLInputElement>()
 const photoBody = ref<HTMLElement>()
+const references = ref<string[]>([]), referenceInput = ref<HTMLInputElement>()
 const original = ref(''), cutout = ref(''), hanger = ref('')
 const selected = ref<'original' | 'cutout' | 'hanger'>('original')
 const selectedImage = computed(() => selected.value === 'cutout' ? cutout.value : selected.value === 'hanger' ? hanger.value : original.value)
@@ -104,6 +112,7 @@ watch(() => props.open, async open => {
   if (!open) selectionGeneration++
   if (open) { await nextTick(); if (photoBody.value) photoBody.value.scrollTop = 0 }
 })
+watch(original, () => { references.value = [] })
 watch([fields, selected], () => { reviewed.value = false }, { deep: true, flush: 'sync' })
 watch([() => props.open, () => props.startWithHanger, original, editingAvailable], () => {
   // The shortcut opens the cost confirmation; only its explicit button calls the paid API.
@@ -163,25 +172,48 @@ async function removeBackground() {
   try { const result = await cutoutPhoto(original.value, controller.signal); if (alive) { cutout.value = result; selected.value = 'cutout' } }
   catch { if (alive) error.value = 'cutout_failed' } finally { if (alive) busy.value = '' }
 }
+async function addReferenceFiles(files: File[]) {
+  if (busy.value || editAttempted.value) return
+  const epoch = selectionGeneration, source = original.value
+  busy.value = 'preparing'
+  try { for (const file of files.slice(0, 4 - references.value.length)) { const photo = await prepareGalleryFile(file); if (!alive || !props.open || epoch !== selectionGeneration || source !== original.value) break; references.value.push(photo) } }
+  catch { if (alive) error.value = 'invalid_image' }
+  finally { if (alive) busy.value = '' }
+}
+async function uploadReferences(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || []); input.value = ''
+  await addReferenceFiles(files)
+}
+async function chooseReferences() {
+  if (!usesNativePhotos()) { referenceInput.value?.click(); return }
+  const epoch = selectionGeneration, source = original.value
+  const current = nativePhotoSession(() => alive && props.open && !busy.value && epoch === selectionGeneration && source === original.value)
+  try { const files = await selectNativePhotos('photos', { limit: 4 - references.value.length, isCurrent: current }); if (current()) await addReferenceFiles(files) }
+  catch (e) { if (alive) nativeError.value = nativePhotoErrorText(e) }
+}
 async function generate() {
   if (busy.value || editAttempted.value || !confirmPaid.value || !original.value || !editingAvailable.value) return
   busy.value = 'generating'; error.value = ''; nativeError.value = ''; reviewed.value = false; editAttempted.value = true; confirmPaid.value = false
   try {
-    const result = await generateCatalog(original.value, controller.signal)
+    const result = await generateCatalog(original.value, controller.signal, references.value)
     if (alive) { hanger.value = result.image; selected.value = 'hanger'; cost.value = result.estimated_cost_usd }
   } catch (e) { if (alive) error.value = photoError(e) } finally { if (alive) busy.value = '' }
 }
 async function apply() {
-  if (busy.value || (!props.draft && !props.photoOnly && (!reviewed.value || !fields.name.trim()))) return
+  if (busy.value || (selected.value === 'hanger' && !reviewed.value) || (!props.draft && !props.photoOnly && (!reviewed.value || !fields.name.trim()))) return
   busy.value = 'preparing'; error.value = ''; nativeError.value = ''
   try {
     const image_data = await catalogForStorage(selectedImage.value)
-    if (alive) { appliedImage = image_data; emit('result', { ...fields, name: fields.name.trim(), image_data, ...(props.draft && selected.value !== 'original' ? { original_image: original.value } : {}) }) }
+    const preserveOriginal = props.draft && selected.value === 'hanger'
+    const primary = preserveOriginal ? await catalogForStorage(original.value) : image_data
+    if (alive) { appliedImage = primary; emit('result', { ...fields, name: fields.name.trim(), image_data: primary, ...(preserveOriginal ? { generated_image: image_data } : {}), ...(props.draft && selected.value !== 'original' ? { original_image: original.value } : {}) }) }
   } catch { if (alive) error.value = 'invalid_image' } finally { if (alive) busy.value = '' }
 }
 </script>
 
 <style scoped>
+.photo-references figure{position:relative;margin:0}.photo-references figure img{width:64px;height:64px;object-fit:contain;border:1px solid #e2e8f0;border-radius:8px}.photo-references figure button{position:absolute;top:0;right:0;background:white;border-radius:50%;width:24px;height:24px}
 .photo-overlay{position:fixed;inset:0;background:#0f172a99;z-index:12000;display:flex;align-items:center;justify-content:center;padding:20px}
 .photo-workspace.photo-workspace--only{grid-template-columns:minmax(0,1fr)}
 .photo-dialog{width:min(960px,100%);max-height:92dvh;background:#fff;border-radius:18px;display:flex;flex-direction:column;overflow:hidden;color:#1e293b;box-shadow:0 20px 70px #0f172a40}
