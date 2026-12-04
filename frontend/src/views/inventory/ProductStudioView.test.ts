@@ -156,7 +156,7 @@ it('compares references and requires fidelity review before appending a secondar
   await flush()
   expect(mocks.review).toHaveBeenCalledExactlyOnceWith(job, 'approve')
   expect(root.textContent).toContain('A principal foi preservada')
-  expect(document.querySelector('.studio-review')).toBeNull()
+  expect(button('Aplicar foto em produtos ou grade')).toBeTruthy()
 })
 it('does not approve against changed originals', async () => {
   mocks.references.mockResolvedValue({ photos: ['data:image/jpeg;base64,changed'], current: false })

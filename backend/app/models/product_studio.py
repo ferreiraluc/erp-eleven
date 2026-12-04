@@ -61,4 +61,5 @@ class ProductStudioJob(Base):
         Index('ix_product_studio_queue', 'status', 'created_at'),
         Index('ix_product_studio_item', 'item_id', 'status'),
         Index('ix_product_studio_batch', 'batch_id', 'created_at'),
+        Index('ix_product_studio_gallery_sha256', 'gallery_sha256'),
     )

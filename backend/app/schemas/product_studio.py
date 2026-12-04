@@ -39,3 +39,18 @@ class StudioReview(StudioConfirm):
     decision: Literal['approve', 'reject']
     source_version: str = Field(min_length=64, max_length=64)
     details_checked: bool = False
+
+
+class StudioPhotoPreview(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    item_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    placement: Literal['primary', 'additional']
+
+    @model_validator(mode='after')
+    def unique_items(self):
+        self.item_ids = list(dict.fromkeys(self.item_ids))
+        return self
+
+
+class StudioPhotoApply(StudioConfirm):
+    preview_token: str = Field(min_length=1, max_length=40000)

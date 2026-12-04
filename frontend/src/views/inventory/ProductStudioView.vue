@@ -23,7 +23,7 @@
           <p>
             {{
               tr(
-                'Use as fotos reais como referência. Compare e aprove uma nova imagem sem substituir a principal.',
+                'Use as fotos reais como referência. Revise a imagem e escolha em quais produtos aplicá-la.',
               )
             }}
           </p>
@@ -477,6 +477,13 @@
                 tr('Comparei com as fotos reais e esta imagem representa corretamente o produto.')
               }}</label
             >
+            <StudioPhotoApply
+              v-if="reviewJob.status === 'approved'"
+              :key="reviewJob.id"
+              :job="reviewJob"
+              @busy="busy = $event"
+              @applied="refresh"
+            />
           </div>
           <footer v-if="reviewJob.status === 'review'" class="erp-dialog__footer">
             <button
@@ -505,6 +512,7 @@ import { Sparkles, Shirt, Frame, Image as ImageIcon } from 'lucide-vue-next'
 import { shareNativeImage, usesNativeFiles } from '@/services/nativeFiles'
 import { formatDateTime } from '@/utils/datetime'
 import ModuleHeader from '@/components/ModuleHeader.vue'
+import StudioPhotoApply from '@/components/inventory/StudioPhotoApply.vue'
 import { vErpDialog } from '@/directives/erpDialog'
 import { useInventoryI18n } from '@/components/inventory/i18n'
 import { inventoryAPI, type InventoryItem } from '@/services/api'
@@ -878,9 +886,10 @@ async function decide(decision: 'approve' | 'reject') {
   busy.value = true
   reviewError.value = ''
   try {
-    await productStudio.review(reviewJob.value, decision)
+    const result = await productStudio.review(reviewJob.value, decision)
     busy.value = false
-    closeReview()
+    if (decision === 'approve') reviewJob.value = result
+    else closeReview()
     notice.value =
       decision === 'approve'
         ? 'Foto secundária adicionada. A principal foi preservada.'

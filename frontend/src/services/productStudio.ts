@@ -63,7 +63,50 @@ export interface StudioBatchSummary {
   estimated_usd: number
   mine: boolean
 }
+export interface StudioPhotoTarget {
+  id: string
+  name: string
+  color: string | null
+  size: string | null
+  inventory_code: string
+  group_key?: string | null
+  same_color?: boolean
+}
+export interface StudioPhotoPreview {
+  preview_token: string
+  placement: 'primary' | 'additional'
+  ready_count: number
+  skipped_count: number
+  items: (StudioPhotoTarget & { status: string; different_color: boolean })[]
+}
 export const productStudio = {
+  photoTargets: async (id: string) =>
+    (
+      await api.get<{
+        group_key: string | null
+        total: number
+        limit: number
+        items: StudioPhotoTarget[]
+      }>(`/api/product-studio/jobs/${id}/photo-targets`)
+    ).data,
+  photoPreview: async (id: string, itemIds: string[], placement: 'primary' | 'additional') =>
+    (
+      await api.post<StudioPhotoPreview>(`/api/product-studio/jobs/${id}/photo-preview`, {
+        item_ids: itemIds,
+        placement,
+      })
+    ).data,
+  applyPhoto: async (id: string, previewToken: string) =>
+    (
+      await api.post<{
+        applied_count: number
+        already_applied: boolean
+        skipped: { id: string; status: string }[]
+      }>(`/api/product-studio/jobs/${id}/apply-photo`, {
+        preview_token: previewToken,
+        confirmed: true,
+      })
+    ).data,
   status: async () => (await api.get<StudioStatus>('/api/product-studio/status')).data,
   prepare: async (draft: StudioDraft) =>
     (await api.post<StudioBatch>('/api/product-studio/prepare', draft)).data,
@@ -105,6 +148,9 @@ export const productStudio = {
 }
 
 const errors: Record<string, string> = {
+  photo_approval_required: 'Aprove a imagem antes de aplicá-la a outros produtos.',
+  photo_targets_changed: 'As fotos ou os produtos selecionados mudaram. Confira uma nova prévia.',
+  photo_preview_expired: 'A prévia expirou. Confira os destinos novamente antes de aplicar.',
   archive_unavailable:
     'O OneDrive está indisponível. A foto compacta continua no produto; tente baixar a original mais tarde.',
   details_required: 'Confira os detalhes da imagem antes de aprovar.',
