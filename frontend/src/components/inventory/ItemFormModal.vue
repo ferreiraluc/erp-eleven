@@ -503,7 +503,7 @@
       </div>
     </div>
 
-    <ProductPhotoAssistant v-if="photoOpened && !readOnly" :open="showProductPhoto" :start-with-hanger="startWithHanger" :initial-image="photoSeed" :apply-hint="photoApplyError" draft @result="onProductPhotoResult" @close="showProductPhoto = false" />
+    <ProductPhotoAssistant v-if="photoOpened && !readOnly" :open="showProductPhoto" :start-with-hanger="startWithHanger" :initial-image="photoSeed" :initial-references="form.photo_references.slice(1)" :initial-color="form.color" :existing-images="[form.image_data, ...form.additional_images].filter(Boolean)" :apply-hint="photoApplyError" draft @result="onProductPhotoResult" @close="showProductPhoto = false" />
     <BarcodeScanner v-if="showScanner && !readOnly" @barcode-detected="onBarcodeDetected" @close="showScanner = false" />
     <OcrScanner v-if="labelOpened && !readOnly" :open="showOcr" :reference-brand="form.brand" draft @result="onOcrResult" @close="showOcr = false" />
     <LabelTemplatesModal v-if="showLabelTemplates && !readOnly" @close="showLabelTemplates = false" />
@@ -533,7 +533,7 @@ import ProductPhotoAssistant from './ProductPhotoAssistant.vue'
 import ProductGallery from './ProductGallery.vue'
 import ProductHistoryModal from './ProductHistoryModal.vue'
 import type { HistorySection } from '@/services/inventoryHistory'
-import type { ProductPhotoResult } from '@/services/productPhoto'
+import { catalogForStorage, type GeneratedProductPhoto, type ProductPhotoResult } from '@/services/productPhoto'
 import { mergeIntake, type IntakeDraft, type IntakeField, type IntakeConflict, type IntakeSource } from '@/services/productIntake'
 import OcrScanner from './OcrScanner.vue'
 import type { OcrAppliedFields } from '@/services/ocr'
@@ -607,7 +607,7 @@ const showOcr = ref(false)
 const showProductPhoto = ref(false)
 const startWithHanger = ref(false)
 const photoSeed = ref('')
-function openProductPhoto(hanger = false) { if (readOnly.value) return; photoSeed.value = form.image_data; startWithHanger.value = hanger; showProductPhoto.value = true }
+function openProductPhoto(hanger = false) { if (readOnly.value || galleryLoading.value || galleryLoadError.value || galleryBusy.value) return; photoSeed.value = form.photo_references[0] || form.image_data; startWithHanger.value = hanger; showProductPhoto.value = true }
 const showLabelTemplates = ref(false)
 const photoOpened = ref(false), labelOpened = ref(false)
 watch(showProductPhoto, value => { if (value) photoOpened.value = true })
@@ -620,6 +620,8 @@ const previousSuggestions: Record<IntakeSource, IntakeDraft> = { photo: {}, labe
 const intakeLabels: Record<IntakeField, string> = { name: 'Nome', description: 'Descrição', category: 'Categoria', brand: 'Marca', size: 'Tamanho', color: 'Cor', barcode: 'Código de barras', price: 'Preço de Venda' }
 const galleryLoading = ref(false), galleryLoadError = ref(false), galleryBusy = ref(false)
 let loadedGallery: string[] = []
+let loadedReferences: string[] = []
+const generatedColorPhotos = ref<GeneratedProductPhoto[]>([])
 const saving = ref(false)
 const partialItems = ref<InventoryItem[]>([])
 const uncertainSave = ref(false)
@@ -947,6 +949,7 @@ const form = reactive({
   is_active: true,
   image_data: '',
   additional_images: [] as string[],
+  photo_references: [] as string[],
   group_key: '',
 })
 
@@ -959,10 +962,12 @@ async function loadGallery() {
   if (!source) return
   galleryLoading.value = true; galleryLoadError.value = false
   try {
-    const result = await inventoryAPI.getItemPhotos(source.id)
+    const result = await inventoryAPI.getItemPhotos(source.id, undefined, true)
     if (!disposed) {
       loadedGallery = result.additional_images
       form.additional_images = [...loadedGallery]
+      loadedReferences = result.photo_references || []
+      form.photo_references = [...loadedReferences]
     }
   } catch { if (!disposed) galleryLoadError.value = true }
   finally { if (!disposed) galleryLoading.value = false }
@@ -1138,6 +1143,7 @@ async function handleSubmit() {
         max_stock: form.max_stock,
         image_data: form.image_data || null,
         additional_images: form.additional_images,
+        photo_references: form.photo_references,
         group_key: sharedGroupKey,
         sizes: gradeSizes.value,
         initial_stock: validGradeQuantity(gradeInitialStock.value) ? gradeInitialStock.value : 0,
@@ -1153,7 +1159,7 @@ async function handleSubmit() {
           const sizes = rows.map(row => row.size)
           if (!sizes.length) continue
           creating = true
-          const result = await inventoryAPI.createGrade({ ...baseGradePayload, color, sizes, stock_by_size: stockBySize(rows) })
+          const result = await inventoryAPI.createGrade({ ...baseGradePayload, ...photosForColor(color), color, sizes, stock_by_size: stockBySize(rows) })
           creating = false
           createdItems.push(...result.items)
           if (!firstItem) firstItem = result.items[0]
@@ -1161,7 +1167,7 @@ async function handleSubmit() {
       } else if (gradeSizes.value.length > 0) {
         // Only sizes (original behavior)
         creating = true
-        const result = await inventoryAPI.createGrade({ ...baseGradePayload, color: form.color || null, sizes: gradeRows.value.map(row => row.size), stock_by_size: stockBySize(gradeRows.value) })
+        const result = await inventoryAPI.createGrade({ ...baseGradePayload, ...photosForColor(form.color), color: form.color || null, sizes: gradeRows.value.map(row => row.size), stock_by_size: stockBySize(gradeRows.value) })
         creating = false
         createdItems.push(...result.items)
         firstItem = result.items[0]
@@ -1181,7 +1187,7 @@ async function handleSubmit() {
           const { color } = row
           const quantity = Number(gradeQuantity(row))
           creating = true
-          const result = await inventoryAPI.createItem({ ...baseSinglePayload, color })
+          const result = await inventoryAPI.createItem({ ...baseSinglePayload, ...photosForColor(color), color })
           creating = false
           createdItems.push(result)
           if (quantity > 0) {
@@ -1209,6 +1215,7 @@ async function handleSubmit() {
       // Price/name/stock edits do not re-upload the unchanged gallery.
       additional_images: isEdit.value && form.additional_images.length === loadedGallery.length &&
         form.additional_images.every((photo, index) => photo === loadedGallery[index]) ? undefined : form.additional_images,
+      photo_references: isEdit.value && JSON.stringify(form.photo_references) === JSON.stringify(loadedReferences) ? undefined : form.photo_references,
       brand: form.brand || null,
       group_key: form.group_key || null,
     }
@@ -1322,19 +1329,42 @@ function resolveConflict(conflict: IntakeConflict, useSuggestion: boolean) {
   conflicts.value = conflicts.value.filter(c => c.field !== conflict.field)
   intakeReviewed.value = false
 }
-function onProductPhotoResult(result: ProductPhotoResult) {
+function photosForColor(color: string) {
+  const match = generatedColorPhotos.value.find(photo => photo.color && colorKey(photo.color) === colorKey(color))
+  const primary = match?.image || form.image_data
+  return { image_data: primary || null, additional_images: [...new Set([form.image_data, ...form.additional_images].filter(photo => photo && photo !== primary))] }
+}
+async function onProductPhotoResult(result: ProductPhotoResult) {
+  if (readOnly.value || saving.value || galleryBusy.value) return
   photoApplyError.value = ''
-  if (result.generated_image && !form.additional_images.includes(result.generated_image) && form.additional_images.length >= 4) {
-    photoApplyError.value = 'A galeria já tem 5 fotos. Libere uma foto adicional antes de aplicar a geração.'
-    return
-  }
-  if (result.generated_image && !form.additional_images.includes(result.generated_image)) form.additional_images = [...form.additional_images, result.generated_image]
-  addSuggestions(result, 'photo')
-  form.image_data = result.image_data
-  reviewOriginal.value = result.original_image || ''
-  photoAdded.value = true
-  showProductPhoto.value = false
-  activeTab.value = 'capture'
+  galleryBusy.value = true
+  try {
+    const generated = result.generated_images || (result.generated_image ? [{ image: result.generated_image, color: result.color, original_color: true }] : [])
+    // Saving extra details from the stored original must not demote the current generated cover.
+    const referencesOnly = !result.generated_image && !result.original_image && result.source_image &&
+      result.source_image === form.photo_references[0] && form.image_data
+    const primary = referencesOnly ? form.image_data : result.generated_image || result.image_data
+    const original = result.photo_references?.[0]
+    const preserved = [form.image_data, ...form.additional_images].filter(photo => photo && photo !== primary && photo !== result.original_image)
+    if (generated.length && form.image_data && preserved.includes(form.image_data)) {
+      preserved[preserved.indexOf(form.image_data)] = await catalogForStorage(form.image_data)
+    }
+    const additional = generated.length
+      ? [...new Set([...generated.map(photo => photo.image), ...preserved, original || result.original_image || ''].filter(photo => photo && photo !== primary))]
+      : form.additional_images.filter(photo => photo !== primary)
+    if (additional.length > 4) { photoApplyError.value = 'A galeria já tem 5 fotos. Libere uma foto adicional antes de aplicar a geração.'; return }
+    if (disposed) return
+    form.additional_images = additional
+    if (result.photo_references) form.photo_references = [...result.photo_references]
+    generatedColorPhotos.value = generated
+    addSuggestions(result, 'photo')
+    form.image_data = primary
+    reviewOriginal.value = result.original_image || ''
+    photoAdded.value = true
+    showProductPhoto.value = false
+    activeTab.value = 'capture'
+  } catch { photoApplyError.value = 'Não foi possível preparar as fotos. As imagens anteriores foram preservadas.' }
+  finally { if (!disposed) galleryBusy.value = false }
 }
 function onOcrResult(data: OcrAppliedFields) {
   addSuggestions({ name: data.name, brand: data.brand, size: data.size, color: data.color, barcode: data.barcode,

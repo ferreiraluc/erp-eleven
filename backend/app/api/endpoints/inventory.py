@@ -635,13 +635,15 @@ def get_product_thumbnail(item_id: str, db: Session = Depends(get_db),
 
 
 @router.get('/items/{item_id}/photos')
-def get_item_photos(item_id: str, db: Session = Depends(get_db),
+def get_item_photos(item_id: str, include_references: bool = Query(False), db: Session = Depends(get_db),
                     current_user: Usuario = Depends(get_current_active_user)):
-    row = db.query(Item.additional_images).filter(
+    columns = [Item.additional_images, Item.photo_references] if include_references else [Item.additional_images]
+    row = db.query(*columns).filter(
         Item.id == validate_uuid(item_id), Item.deleted_at.is_(None)).first()
     if row is None:
         raise HTTPException(404, 'Item not found')
-    return {'additional_images': row.additional_images or []}
+    return {'additional_images': row.additional_images or [],
+            **({'photo_references': row.photo_references or []} if include_references else {})}
 
 
 @router.get("/items/{item_id}", response_model=ItemResponse)
@@ -822,11 +824,11 @@ def create_grade(
     # leave an undisclosed, half-created grade that would be duplicated on retry.
     try:
         db.flush()
-        if grade.additional_images:
+        if grade.additional_images or grade.photo_references:
             # Bind the gallery once, not once per size in a bulk INSERT. A large
             # grade must not multiply the Python/driver image buffers.
             db.query(Item).filter(Item.id.in_([row.id for row in created_items])).update(
-                {Item.additional_images: grade.additional_images, Item.updated_at: Item.updated_at},
+                {Item.additional_images: grade.additional_images, Item.photo_references: grade.photo_references, Item.updated_at: Item.updated_at},
                 synchronize_session=False)
         for item in created_items:
             quantity = grade.stock_by_size.get(item.size, grade.initial_stock or 0)

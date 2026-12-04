@@ -14,7 +14,7 @@ const button = (text: string, scope: ParentNode = document) => {
   if (!found) throw Error(`Missing button: ${text}`)
   return found
 }
-async function click(text: string, scope?: ParentNode) { button(text, scope).click(); await nextTick(); await nextTick() }
+async function click(text: string, scope?: ParentNode) { button(text, scope).click(); await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
 async function approvePhoto() { const check = document.querySelector('.photo-reviewed input') as HTMLInputElement; check.checked = true; check.dispatchEvent(new Event('change', { bubbles: true })); await nextTick() }
 async function upload() {
   const file = document.querySelector('.photo-dialog input[type=file]') as HTMLInputElement
@@ -46,7 +46,7 @@ describe('Hanger image in unified intake', () => {
     expect(mock.generateCatalog).toHaveBeenCalledWith('data:image/jpeg;base64,original', expect.any(AbortSignal), [], '')
     expect(button('Adicionar à conferência').disabled).toBe(true)
     await approvePhoto(); await click('Adicionar à conferência')
-    expect(root.querySelector('.intake-thumbnail')?.getAttribute('src')).toBe('data:image/jpeg;base64,original')
+    expect(root.querySelector('.intake-thumbnail')?.getAttribute('src')).toBe('data:image/jpeg;base64,hanger')
     expect(mock.createItem).not.toHaveBeenCalled()
     await click('Conferir dados')
     const name = root.querySelector('input[placeholder="Nome do produto"]') as HTMLInputElement
@@ -54,7 +54,7 @@ describe('Hanger image in unified intake', () => {
     const review = root.querySelector('.intake-review-check input') as HTMLInputElement
     review.checked = true; review.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
     await click('Continuar para estoque'); await click('Criar')
-    expect(mock.createItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Polo manual', image_data: 'data:image/jpeg;base64,original', additional_images: ['data:image/jpeg;base64,hanger'] }))
+    expect(mock.createItem).toHaveBeenCalledWith(expect.objectContaining({ name: 'Polo manual', image_data: 'data:image/jpeg;base64,hanger', additional_images: ['data:image/jpeg;base64,original'], photo_references: ['data:image/jpeg;base64,original'] }))
     expect(mock.analyzePhoto).not.toHaveBeenCalled()
   })
 

@@ -28,3 +28,15 @@ describe('Product photo API transport', () => {
     expect(http.post).toHaveBeenCalledWith('/api/product-photo/catalog', { image: 'image', references: ['close-up'], instructions: 'Preservar a placa; fundo claro', confirmed: true }, expect.objectContaining({ signal, timeout: 305000 }))
   })
 })
+
+
+it('sends an explicit original-color rule separately from named color variations', async () => {
+  http.post.mockResolvedValue({ data: {} })
+  const signal = new AbortController().signal
+  for (const targetColor of ['', 'Preto']) {
+    await generateCatalog('image', signal, ['detail'], 'Preservar logo', targetColor)
+    expect(http.post).toHaveBeenLastCalledWith('/api/product-photo/catalog', {
+      image: 'image', references: ['detail'], instructions: 'Preservar logo', target_color: targetColor, confirmed: true,
+    }, expect.objectContaining({ signal }))
+  }
+})

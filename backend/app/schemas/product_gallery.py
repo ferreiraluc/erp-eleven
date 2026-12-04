@@ -9,8 +9,9 @@ from pydantic import BaseModel, Field, field_validator
 
 class GalleryInput(BaseModel):
     additional_images: list[str] | None = Field(default=None, max_length=4)
+    photo_references: list[str] | None = Field(default=None, max_length=5)
 
-    @field_validator('additional_images')
+    @field_validator('additional_images', 'photo_references')
     @classmethod
     def valid_photos(cls, photos):
         if photos is None:

@@ -75,6 +75,8 @@ class Item(Base):
     image_data = Column(Text, nullable=True)
     # Gallery originals never participate in catalog, stock or PDV reads.
     additional_images = deferred(Column(JSON, nullable=True))
+    # Source photograph + up to four detail references; loaded only in photo editing.
+    photo_references = deferred(Column(JSON, nullable=True))
     thumbnail_data = deferred(Column(Text, nullable=True))
     thumbnail_ready = deferred(Column(Boolean, nullable=False, default=False, server_default="false"))
     deleted_at = Column(DateTime(timezone=True), nullable=True)

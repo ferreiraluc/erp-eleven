@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick, type App } from 'vue'
 import { createI18n } from 'vue-i18n'
 import ProductPhotoAssistant from './ProductPhotoAssistant.vue'
-const mock = vi.hoisted(() => ({ analyzePhoto: vi.fn(), generateCatalog: vi.fn(), cutoutPhoto: vi.fn(), preparePhoto: vi.fn(), catalogForStorage: vi.fn(), photoStatus: vi.fn(), photoError: vi.fn(() => 'edit_uncertain') }))
+const mock = vi.hoisted(() => ({ analyzePhoto: vi.fn(), generateCatalog: vi.fn(), cutoutPhoto: vi.fn(), preparePhoto: vi.fn(), catalogForStorage: vi.fn(), photoStatus: vi.fn(), prepareGalleryFile: vi.fn(), photoError: vi.fn(() => 'edit_uncertain') }))
 vi.mock('@/services/productPhoto', () => mock)
+vi.mock('@/services/productGallery', () => ({ prepareGalleryFile: mock.prepareGalleryFile }))
 const native = vi.hoisted(() => ({ enabled: false, valid: true, select: vi.fn() }))
 vi.mock('@/services/nativePhotos', () => ({ usesNativePhotos: () => native.enabled, selectNativePhotos: native.select,
   nativePhotoSession: (current: () => boolean) => () => native.valid && current(), nativePhotoErrorText: () => 'Permita o acesso à câmera.' }))
@@ -29,6 +30,7 @@ async function review() {
 beforeEach(() => {
   native.enabled = false; native.valid = true; native.select.mockResolvedValue([])
   mock.photoStatus.mockResolvedValue({ editing_available: true, model: 'gpt-image-2.6-sunburst' })
+  mock.prepareGalleryFile.mockResolvedValue('data:image/jpeg;base64,detail')
   mock.preparePhoto.mockResolvedValue('data:image/jpeg;base64,original')
   mock.catalogForStorage.mockResolvedValue('data:image/jpeg;base64,stored')
   mock.cutoutPhoto.mockResolvedValue('data:image/jpeg;base64,cutout')
@@ -159,4 +161,75 @@ it('sends the visual brief only with an explicit generation and freezes it while
   expect(mock.generateCatalog).not.toHaveBeenCalled()
   button('Gerar no cabide').click(); await nextTick(); button('Gerar 1 imagem com créditos').click(); await nextTick(); await nextTick()
   expect(mock.generateCatalog).toHaveBeenCalledWith('data:image/jpeg;base64,saved', expect.any(AbortSignal), [], prompt.value)
+})
+
+
+const flushPhoto = async () => { await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
+async function setColors(value: string) {
+  const input = document.querySelector<HTMLInputElement>('.photo-colors input')!
+  input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); await nextTick()
+}
+it('generates the original and each distinct requested color sequentially, then uses the generated cover', async () => {
+  mock.catalogForStorage.mockImplementation(async value => value)
+  mock.generateCatalog.mockResolvedValueOnce({ image: 'beige-generated', estimated_cost_usd: 1 })
+    .mockResolvedValueOnce({ image: 'black-generated', estimated_cost_usd: 1 })
+  const { result } = await mount({ draft: true, initialImage: 'original', initialColor: 'Bege', initialReferences: ['detail'] }, false)
+  await setColors('Preto, Black, bege')
+  expect(document.body.textContent).toContain('2 imagem(ns)')
+  expect(mock.generateCatalog).not.toHaveBeenCalled()
+  button('Gerar no cabide').click(); await nextTick(); button('Gerar 2 imagens com créditos').click(); await flushPhoto()
+  expect(mock.generateCatalog.mock.calls.map(args => [args[0], args[2], args[4]])).toEqual([
+    ['original', ['detail'], ''], ['original', ['detail'], 'Preto'],
+  ])
+  expect(button('Adicionar à conferência').disabled).toBe(true)
+  await review(); button('Adicionar à conferência').click(); await flushPhoto()
+  expect(result).toHaveBeenCalledWith(expect.objectContaining({ image_data: 'beige-generated', generated_image: 'beige-generated',
+    photo_references: ['original', 'detail'], generated_images: [
+      { color: 'Bege', image: 'beige-generated', original_color: true }, { color: 'Preto', image: 'black-generated', original_color: false },
+    ] }))
+})
+it('retains completed colors after an uncertain paid call and never retries the failed or remaining colors', async () => {
+  mock.catalogForStorage.mockImplementation(async value => value)
+  mock.generateCatalog.mockResolvedValueOnce({ image: 'completed', estimated_cost_usd: 1 }).mockRejectedValueOnce(new Error('timeout'))
+  const { result } = await mount({ draft: true, initialImage: 'original' }, false)
+  await setColors('Preto, Azul'); button('Gerar no cabide').click(); await nextTick()
+  button('Gerar 3 imagens com créditos').click(); await flushPhoto()
+  expect(mock.generateCatalog).toHaveBeenCalledTimes(2)
+  expect(button('Gerar no cabide').disabled).toBe(true)
+  expect(document.body.textContent).toContain('pode ter sido cobrada')
+  await review(); button('Adicionar à conferência').click(); await flushPhoto()
+  expect(result).toHaveBeenCalledWith(expect.objectContaining({ image_data: 'completed', generated_images: [expect.objectContaining({ image: 'completed' })] }))
+})
+it('checks gallery space and color limits before any paid calls', async () => {
+  await mount({ draft: true, initialImage: 'one', existingImages: ['one', 'two', 'three', 'four', 'five'] }, false)
+  expect(button('Gerar no cabide').disabled).toBe(true)
+  expect(document.body.textContent).toContain('Cabem até 0')
+  expect(mock.generateCatalog).not.toHaveBeenCalled()
+})
+it('captures detail photos with the native camera, enlarges them and includes them in saved references', async () => {
+  native.enabled = true
+  mock.catalogForStorage.mockImplementation(async value => value)
+  const file = new File(['detail'], 'detail.jpg', { type: 'image/jpeg' })
+  native.select.mockResolvedValue([file])
+  const { result } = await mount({ draft: true, initialImage: 'original', initialReferences: ['saved-detail'] }, false)
+  button('Adicionar fotos de detalhes · Tirar foto').click(); await flushPhoto()
+  expect(native.select).toHaveBeenCalledWith('camera', expect.objectContaining({ limit: 1 }))
+  expect(mock.prepareGalleryFile).toHaveBeenCalledWith(file)
+  document.querySelector<HTMLButtonElement>('[aria-label="Ampliar detalhe 2"]')!.click(); await nextTick()
+  expect(document.querySelector('.detail-dialog img')?.getAttribute('src')).toBe('data:image/jpeg;base64,detail')
+  document.querySelector<HTMLButtonElement>('.detail-dialog [data-dialog-close]')!.click(); await nextTick()
+  expect(document.querySelector('.detail-dialog')).toBeNull()
+  button('Adicionar à conferência').click(); await flushPhoto()
+  expect(result).toHaveBeenCalledWith(expect.objectContaining({ photo_references: ['original', 'saved-detail', 'data:image/jpeg;base64,detail'] }))
+  expect(mock.generateCatalog).not.toHaveBeenCalled()
+})
+it('does not import a detail camera result after the editor has been closed', async () => {
+  native.enabled = true
+  let finish!: (files: File[]) => void
+  native.select.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  await mount({ draft: true, initialImage: 'original' }, false)
+  button('Adicionar fotos de detalhes · Tirar foto').click(); await nextTick()
+  document.querySelector<HTMLButtonElement>('.photo-dialog [data-dialog-close]')!.click()
+  finish([new File(['late'], 'late.jpg', { type: 'image/jpeg' })]); await flushPhoto()
+  expect(mock.prepareGalleryFile).not.toHaveBeenCalled()
 })

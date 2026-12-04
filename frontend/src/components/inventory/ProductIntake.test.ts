@@ -460,3 +460,17 @@ it('normalizes entered P and DG before review and avoids duplicating size suffix
   await click('Criar grade (5 itens)')
   expect(mock.createGrade.mock.calls[0]![0]).toMatchObject({ name: 'Camiseta DN0281', brand: 'Dolce & Gabbana', sizes: ['S', 'M', 'L', 'XL', '2XL'] })
 })
+
+
+it('assigns the matching generated image to each color of a new grade and persists detail references', async () => {
+  mock.photo = { ...mock.photo, color: 'Branco', image_data: 'white-generated', generated_image: 'white-generated', original_image: 'original',
+    photo_references: ['original', 'detail'], generated_images: [
+      { color: 'Branco', image: 'white-generated', original_color: true }, { color: 'Preto', image: 'black-generated', original_color: false },
+    ] }
+  await mount(); await click('Adicionar foto'); await click('fixture photo'); await click('Conferir dados'); await review()
+  await click('Criar grade deste modelo'); await click('S → 2XL'); await click('Branco'); await click('Preto'); await click('Criar grade (10 itens)')
+  expect(mock.createGrade).toHaveBeenCalledTimes(2)
+  const payloads = mock.createGrade.mock.calls.map(([payload]) => payload)
+  expect(payloads).toContainEqual(expect.objectContaining({ color: 'Branco', image_data: 'white-generated', additional_images: ['black-generated', 'original'], photo_references: ['original', 'detail'] }))
+  expect(payloads).toContainEqual(expect.objectContaining({ color: 'Preto', image_data: 'black-generated', additional_images: ['white-generated', 'original'], photo_references: ['original', 'detail'] }))
+})

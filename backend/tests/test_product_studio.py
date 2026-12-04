@@ -319,3 +319,26 @@ def test_another_size_reuses_family_generation_and_next_batch_skips_it(studio_ap
     assert studio.run_once(factory)
     # New versions remain possible after the current generation finishes.
     assert prepare(client, [second], styles=['hanger'], regenerate=True).status_code == 200
+
+
+def test_stored_detail_references_replace_generated_cover_as_generation_input(studio_app, monkeypatch):
+    factory, client, _ = studio_app
+    identity = add(factory)
+    refs = [picture('JPEG', (201, 200)), picture('JPEG', (202, 200))]
+    with factory() as db:
+        item = db.get(Item, uuid.UUID(identity))
+        item.photo_references = refs
+        item.image_data = picture('JPEG', (203, 200))
+        db.commit()
+    batch = launch(client, [identity], styles=['hanger'])
+    calls = []
+    def generate(image, references, **kwargs):
+        calls.append((image, references)); return generated(**kwargs)
+    monkeypatch.setattr(studio, 'edit_catalog', generate)
+    assert studio.run_once(factory)
+    assert len(calls) == 1
+    from PIL import Image
+    import base64, io
+    images = [calls[0][0], *calls[0][1]]
+    assert [Image.open(io.BytesIO(base64.b64decode(image.data))).size for image in images] == [(201, 200), (202, 200)]
+    assert client.get(f"/api/product-studio/jobs/{batch['jobs'][0]['id']}/references").json()['photos'] == refs

@@ -47,6 +47,12 @@ def catalog(request: PhotoEditRequest, response: Response, current_user: Usuario
     except OcrImageError:
         raise HTTPException(422, 'invalid_image') from None
     digest = hashlib.sha256((''.join(photo.data for photo in references) + '\0' + request.instructions).encode()).hexdigest()
-    operation = 'catalog' if not references and not request.instructions else 'catalog:' + digest
+    if request.target_color is not None:
+        digest = hashlib.sha256((digest + '\0color:' + request.target_color.casefold()).encode()).hexdigest()
+    operation = 'catalog' if not references and not request.instructions and request.target_color is None else 'catalog:' + digest
+    options = {}
+    if references: options['references'] = references
+    if request.instructions: options['instructions'] = request.instructions
+    if request.target_color is not None: options['target_color'] = request.target_color
     return process(request, response, current_user, operation,
-                   lambda image: product_photo.edit_catalog(image, references, instructions=request.instructions) if request.instructions else product_photo.edit_catalog(image, references) if references else product_photo.edit_catalog(image))
+                   lambda image: product_photo.edit_catalog(image, **options))
