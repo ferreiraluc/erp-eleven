@@ -91,7 +91,8 @@ e envia cada upload uma vez ao copiar para até 100 itens. A API percorre galeri
 uma por vez. Prévia assinada por usuário, versões das fotos/dados, locks ordenados e
 recibo idempotente protegem salvamentos concorrentes e respostas perdidas. O modal
 conserva o recibo enquanto estiver aberto para conferir um timeout; não é uma fila
-offline. Gerenciar/copiar fotos não chama IA, nem altera estoque, preços ou impressões.
+offline. Salvar/excluir/copiar fotos não chama IA, nem altera estoque, preços ou impressões.
+Gerar uma imagem dentro do editor continua exigindo a confirmação de custo existente.
 Depois de salvar, uma prévia local de geração ainda não iniciada precisa ser refeita;
 trabalhos em andamento mantêm as verificações de origem existentes.
 
