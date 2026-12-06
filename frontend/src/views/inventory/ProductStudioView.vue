@@ -197,43 +197,7 @@
               </button>
             </p>
           </details>
-          <button class="erp-button erp-button--secondary" :disabled="busy || !selected.size || selected.size > 100" @click="managePhotos">{{ tr('Editar e unificar fotos selecionadas') }}</button>
-          <section v-if="selected.size === 1" class="references-panel">
-            <h3>{{ tr('Mais detalhes deste produto') }}</h3>
-            <p class="muted">
-              {{
-                tr(
-                  'As fotos cadastradas já serão usadas. Adicione até 4 closes de logos, tecido e acabamento do mesmo produto e da mesma cor.',
-                )
-              }}
-            </p>
-            <div class="reference-strip">
-              <figure v-for="(photo, index) in references" :key="index">
-                <img :src="photo" :alt="tr('Foto de referência')" /><button
-                  :disabled="busy"
-                  :aria-label="tr('Remover foto')"
-                  @click="references.splice(index, 1)"
-                >
-                  ×
-                </button>
-              </figure>
-            </div>
-            <div class="button-row">
-              <button
-                class="erp-button erp-button--secondary erp-button--sm"
-                :disabled="busy || references.length >= 4"
-                @click="chooseReferences('photos')"
-              >
-                {{ tr('Adicionar fotos') }}</button
-              ><button
-                class="erp-button erp-button--secondary erp-button--sm"
-                :disabled="busy || references.length >= 4"
-                @click="chooseReferences('camera')"
-              >
-                {{ tr('Câmera') }}
-              </button>
-            </div>
-          </section>
+          <button class="erp-button erp-button--secondary" :disabled="busy || !selected.size || selected.size > 100" @click="managePhotos">{{ tr('Gerenciar fotos dos produtos') }}</button>
           <button
             class="erp-button erp-button--primary prepare-selected"
             :disabled="!canPrepare || !selected.size"
@@ -390,23 +354,7 @@
         </button>
       </details>
     </main>
-    <input
-      ref="fileInput"
-      type="file"
-      accept="image/jpeg,image/png,image/webp"
-      multiple
-      hidden
-      @change="addFiles"
-    />
-    <input
-      ref="cameraInput"
-      type="file"
-      accept="image/jpeg,image/png,image/webp"
-      capture="environment"
-      hidden
-      @change="addFiles"
-    />
-    <BulkEditModal v-if="editingPhotos" :items="photoItems" initial-field="photo" @close="editingPhotos = false" @saved="photosSaved" />
+    <ProductPhotoManager v-if="editingPhotos" :items="photoItems" @close="editingPhotos = false" @saved="photosSaved" />
     <Teleport to="body"
       ><div v-if="reviewJob" class="studio-overlay erp-dialog-backdrop" @click.self="closeReview">
         <section
@@ -517,18 +465,11 @@ import { Sparkles, Shirt, Frame, Image as ImageIcon } from 'lucide-vue-next'
 import { shareNativeImage, usesNativeFiles } from '@/services/nativeFiles'
 import { formatDateTime } from '@/utils/datetime'
 import ModuleHeader from '@/components/ModuleHeader.vue'
-import BulkEditModal from '@/components/inventory/BulkEditModal.vue'
+import ProductPhotoManager from '@/components/inventory/ProductPhotoManager.vue'
 import StudioPhotoApply from '@/components/inventory/StudioPhotoApply.vue'
 import { vErpDialog } from '@/directives/erpDialog'
 import { useInventoryI18n } from '@/components/inventory/i18n'
 import { inventoryAPI, type InventoryItem } from '@/services/api'
-import { prepareGalleryFile } from '@/services/productGallery'
-import {
-  nativePhotoSession,
-  selectNativePhotos,
-  usesNativePhotos,
-  type NativePhotoSource,
-} from '@/services/nativePhotos'
 import {
   productStudio,
   studioError,
@@ -590,11 +531,7 @@ const jobs = ref<StudioJob[]>([]),
   busy = ref(false),
   searching = ref(false),
   confirmed = ref(false)
-const error = ref(''),
-  notice = ref(''),
-  references = ref<string[]>([]),
-  fileInput = ref<HTMLInputElement>(),
-  cameraInput = ref<HTMLInputElement>()
+const error = ref(''), notice = ref('')
 const reviewJob = ref<StudioJob | null>(null),
   reviewUrl = ref(''),
   originals = ref<string[]>([]),
@@ -653,11 +590,9 @@ function toggleItem(item: InventoryItem) {
   if (next.has(item.id)) next.delete(item.id)
   else if (next.size < 100) next.set(item.id, item)
   selected.value = next
-  references.value = []
 }
 function clearSelection() {
   selected.value = new Map()
-  references.value = []
 }
 async function searchProducts(nextPage = 1) {
   searchController?.abort()
@@ -739,7 +674,14 @@ async function managePhotos() {
     photoItems.value = values; editingPhotos.value = true
   } finally { busy.value = false }
 }
-async function photosSaved() { editingPhotos.value = false; await searchProducts(page.value); await refresh() }
+async function photosSaved() {
+  // Previous preparation used different sources. Keep running jobs visible; the
+  // server also rechecks originals before dispatch and approval.
+  if (batch.value?.status === 'draft') batch.value = null
+  confirmed.value = false; preparation = undefined
+  notice.value = tr('Fotos atualizadas. Confira um novo lote para gerar com as referências salvas.')
+  await searchProducts(page.value)
+}
 async function prepare(nextMissing: boolean) {
   if (!canPrepare.value) return
   busy.value = true
@@ -750,7 +692,7 @@ async function prepare(nextMissing: boolean) {
     next_missing: nextMissing,
     styles: [...styles.value],
     budget_usd: budget.value,
-    references: nextMissing ? [] : references.value,
+    references: [],
     regenerate: regenerate.value,
     instructions: instructions.value,
     group_variants: groupVariants.value,
@@ -792,52 +734,6 @@ async function cancelBatch() {
     await refresh()
   } catch (e) {
     error.value = studioError(e)
-  } finally {
-    busy.value = false
-  }
-}
-async function chooseReferences(source: NativePhotoSource) {
-  if (busy.value) return
-  if (!usesNativePhotos()) {
-    ;(source === 'camera' ? cameraInput : fileInput).value?.click()
-    return
-  }
-  const selectionKey = [...selected.value.keys()].join()
-  busy.value = true
-  try {
-    const currentSession = nativePhotoSession(() => !disposed)
-    const files = await selectNativePhotos(source, {
-      limit: 4 - references.value.length,
-      isCurrent: () =>
-        !disposed && currentSession() && selectionKey === [...selected.value.keys()].join(),
-    })
-    for (const file of files) {
-      const photo = await prepareGalleryFile(file)
-      if (
-        !disposed &&
-        selectionKey === [...selected.value.keys()].join() &&
-        references.value.length < 4
-      )
-        references.value.push(photo)
-    }
-  } catch (e) {
-    error.value = studioError(e)
-  } finally {
-    busy.value = false
-  }
-}
-async function addFiles(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = Array.from(input.files || []).slice(0, 4 - references.value.length)
-  input.value = ''
-  busy.value = true
-  try {
-    for (const file of files) {
-      const photo = await prepareGalleryFile(file)
-      if (!disposed) references.value.push(photo)
-    }
-  } catch {
-    error.value = studioError('invalid_image')
   } finally {
     busy.value = false
   }

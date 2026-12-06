@@ -63,7 +63,9 @@ def ensure_enabled():
 
 
 def original_photos(db, item):
-    photos = [photo for photo in (item.photo_references or [item.image_data, *(item.additional_images or [])]) if photo]
+    sources = (item.photo_references or []) if item.photo_references_explicit else (
+        item.photo_references or [item.image_data, *(item.additional_images or [])])
+    photos = list(dict.fromkeys(photo for photo in sources if photo))
     # Replicated studio photos are still AI outputs, not new original references.
     generated = {row[0] for row in db.query(Job.gallery_sha256).filter(
         Job.gallery_sha256.in_([digest(photo) for photo in photos])).all()}
@@ -208,7 +210,7 @@ def prepare(db, request, user):
                        product_snapshot=snapshot, reference_count=len(photos), style=style,
                        references=request.references or None,
                        reference_bytes=sum(len(p) for p in request.references), estimated_usd=RESERVE_USD, status='draft'))
-        db.expire(item, ['image_data', 'additional_images', 'photo_references'])
+        db.expire(item, ['image_data', 'additional_images', 'photo_references', 'photo_references_explicit'])
     if not count:
         raise HTTPException(422, 'already_generated')
     batch.estimated_usd = RESERVE_USD * count

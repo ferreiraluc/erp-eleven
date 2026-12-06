@@ -52,7 +52,7 @@
     "vite": "^7.0.6",
     "vue": "^3.5.42",
     "vue-chartjs": "^5.3.2",
-    "vue-i18n": "11.4.16",
+    "vue-i18n": "11.4.25",
     "vue-router": "^4.5.1"
   },
   "devDependencies": {
