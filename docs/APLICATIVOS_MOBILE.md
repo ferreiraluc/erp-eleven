@@ -558,3 +558,14 @@ debug e handlers de push ativos conferidos. O simulador iOS também foi validado
 como 1.0.10 (11). Testes visuais usaram imagens sintéticas sem cobrança; não houve
 homologação de câmera ou entrega de push em aparelho físico nesta atualização.
 Release: https://github.com/ferreiraluc/erp-eleven/releases/tag/android-v1.0.10.
+
+
+### Mobile 1.0.11 — gerenciador de fotos dos produtos
+
+Android e projeto iOS passam para 1.0.11, build 12. Em Gerar fotos, o gerenciador
+permite ver/excluir/adicionar fotos, trocar a principal, editar a imagem e escolher
+as referências da IA por produto. Câmera e galeria têm ações distintas, inclusive
+nos detalhes. Uma foto ou a galeria podem ser copiadas para outros selecionados,
+com prévia e confirmação. A gravação exige conexão; os recibos protegem contra
+repetição após resposta perdida. A interface incorporada exige atualizar o APK.
+A instalação iOS continua dependendo da assinatura Apple e dos perfis Ad Hoc.

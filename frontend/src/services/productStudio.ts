@@ -152,6 +152,10 @@ export const productStudio = {
 }
 
 const errors: Record<string, string> = {
+  photo_manager_changed: 'As fotos ou os dados de um produto mudaram. Recarregue as fotos antes de salvar; nenhuma alteração deste pedido foi aplicada.',
+  photo_manager_unknown_image: 'Uma foto não está mais disponível. Recarregue o produto e tente novamente.',
+  photo_manager_full: 'Um produto ultrapassa 5 fotos ou 5 referências. Libere espaço ou escolha substituir a galeria. Nenhuma alteração foi salva.',
+  photo_manager_generated_reference: 'Use fotos originais como referência. Imagens aprovadas no estúdio ficam na galeria para preservar os detalhes da peça nas próximas gerações.',
   photo_approval_required: 'Aprove a imagem antes de aplicá-la a outros produtos.',
   photo_targets_changed: 'As fotos ou os produtos selecionados mudaram. Confira uma nova prévia.',
   photo_preview_expired: 'A prévia expirou. Confira os destinos novamente antes de aplicar.',

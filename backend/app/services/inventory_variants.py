@@ -13,7 +13,7 @@ from .inventory_taxonomy import key as taxonomy_key, canonical_size
 
 COPY_FIELDS = ('description', 'category', 'color', 'brand', 'unit', 'location',
                'supplier_id', 'cost_price', 'sale_price', 'currency', 'cost_currency',
-               'sale_currency', 'min_stock', 'max_stock', 'image_data', 'additional_images', 'photo_references')
+               'sale_currency', 'min_stock', 'max_stock', 'image_data', 'additional_images', 'photo_references', 'photo_references_explicit')
 
 
 def normalized(value):
@@ -28,7 +28,8 @@ def source_version(source):
 
 
 def source_item(db, item_id):
-    source = db.query(Item).options(undefer(Item.additional_images), undefer(Item.photo_references)).filter(Item.id == item_id, Item.deleted_at.is_(None)).first()
+    source = db.query(Item).options(undefer(Item.additional_images), undefer(Item.photo_references),
+        undefer(Item.photo_references_explicit)).filter(Item.id == item_id, Item.deleted_at.is_(None)).first()
     if source is None:
         raise HTTPException(404, 'Produto não encontrado. Atualize a lista de estoque.')
     if not source.is_active:
@@ -74,7 +75,7 @@ def create_variants(db: Session, item_id, request: VariantCreateRequest, user_id
             raise HTTPException(409, 'O produto ou sua grade mudou. Reabra a prévia antes de continuar.')
         # All the same rows are locked in the same order. Only the chosen
         # source needs its original, reread after waiting for those locks.
-        db.refresh(source, attribute_names=['image_data', 'additional_images', 'photo_references'])
+        db.refresh(source, attribute_names=['image_data', 'additional_images', 'photo_references', 'photo_references_explicit'])
         if request.source_version != source_version(source):
             raise HTTPException(409, 'Os dados do produto mudaram. Reabra a prévia e confira novamente.')
         combinations = [(v.size, v.color, v.quantity) for v in request.variants] if request.variants else [

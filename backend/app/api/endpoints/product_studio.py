@@ -10,11 +10,29 @@ from ...models.product_studio import ProductStudioBatch as Batch, ProductStudioJ
 from ...schemas.product_studio import StudioPrepare, StudioConfirm, StudioReview, StudioPhotoPreview, StudioPhotoApply
 from ...services import product_studio as studio
 from ...services import product_studio_photos as photos
+from ...services import product_photo_manager as photo_manager
+from ...schemas.product_photo_manager import PhotoPlan, PhotoApply
 from ...services.product_photo import image_settings, PhotoError
 from ...services import product_media_onedrive as archive
 
 router = APIRouter()
 operator = require_role(['ADMIN', 'GERENTE'])
+
+
+@router.get('/products/{identity}/photos')
+def manage_photos(identity: uuid.UUID, response: Response, db: Session = Depends(get_db), user=Depends(operator)):
+    response.headers['Cache-Control'] = 'no-store'
+    return photo_manager.view(db, identity, user)
+
+
+@router.post('/product-photos/preview')
+def preview_photos(request: PhotoPlan, db: Session = Depends(get_db), user=Depends(operator)):
+    return photo_manager.preview(db, request, user)
+
+
+@router.post('/product-photos/apply')
+def save_photos(request: PhotoApply, db: Session = Depends(get_db), user=Depends(operator)):
+    return photo_manager.apply(db, request, user)
 
 
 @router.get('/jobs/{identity}/photo-targets')

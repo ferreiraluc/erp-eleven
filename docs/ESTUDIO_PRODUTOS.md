@@ -11,9 +11,20 @@ O fluxo de venda, estoque e impressoras não é modificado.
 2. Cabide vem selecionado; manequim invisível pode ser escolhido. Boiserie é uma terceira opção:
    cabide sobre parede neutra com molduras. Calçados/acessórios usam apresentação
    de objeto compatível em vez de forçar um manequim.
-3. A principal e até quatro fotos adicionais são referências. Selecionando um único
-   produto, podem ser enviados closes extras de logos, tecido e acabamento; entram
-   antes das fotos secundárias existentes. Não misture cores ou produtos diferentes.
+3. **Gerenciar fotos dos produtos** abre um único modal para os selecionados.
+   Escolha o produto, amplie suas fotos, exclua, envie pela galeria/câmera, substitua
+   uma imagem ou defina a principal. A galeria tem até cinco fotos. **Editar foto**
+   mantém o editor de fundo/cabide existente. Salve o produto antes de mudar para
+   outro; o modal avisa se houver alterações pendentes.
+   As referências da IA aparecem separadamente: até cinco imagens, incluindo
+   detalhes salvos fora da galeria. Escolha a foto base e marque quais fotos usar.
+   Excluir uma foto da galeria também a retira das referências; excluir todas as
+   referências bloqueia a próxima geração, sem voltar silenciosamente à principal.
+   Fotos aprovadas no estúdio continuam fora das referências originais automáticas.
+   **Aplicar aos outros produtos selecionados** copia a foto como principal/adicional
+   ou substitui toda a galeria e referências. O padrão limita à mesma cor, reconhecendo
+   sinônimos; é possível escolher todos os demais selecionados. Confira a lista antes
+   de confirmar. Limites ou conflitos abortam a operação inteira, sem cópia parcial.
 4. Confira a prévia de produtos, estilos, referências e reserva. Preparar **não cobra**.
    Marque a confirmação e inicie. É possível fechar a tela: a fila continua no servidor.
 5. Em **Revisar**, compare as referências com o resultado. A aprovação exige conferir
@@ -74,6 +85,20 @@ Fontes: [modelo e preços](https://developers.openai.com/api/docs/models/gpt-ima
 [edição por imagens](https://developers.openai.com/api/docs/guides/image-generation).
 
 ## Fila e armazenamento
+
+O gerenciador carrega apenas as fotos do produto aberto, usa miniaturas na interface
+e envia cada upload uma vez ao copiar para até 100 itens. A API percorre galerias
+uma por vez. Prévia assinada por usuário, versões das fotos/dados, locks ordenados e
+recibo idempotente protegem salvamentos concorrentes e respostas perdidas. O modal
+conserva o recibo enquanto estiver aberto para conferir um timeout; não é uma fila
+offline. Gerenciar/copiar fotos não chama IA, nem altera estoque, preços ou impressões.
+Depois de salvar, uma prévia local de geração ainda não iniciada precisa ser refeita;
+trabalhos em andamento mantêm as verificações de origem existentes.
+
+Migração `k9t0u1v2w3x4` adiciona `photo_references_explicit`, adiado nas consultas.
+O padrão falso preserva o comportamento de cadastros/aplicativos antigos, inclusive
+referências vazias. Somente o gerenciador grava a seleção explícita, permitindo excluir
+todas sem fallback. Duplicação e novas variações preservam essa escolha.
 
 Migração `g5p6q7r8s9t0` cria `product_studio_batches`/`product_studio_jobs`, sem
 reescrever o catálogo. Chaves de requisição impedem duplicar uma mesma prévia.
