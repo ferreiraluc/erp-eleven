@@ -113,7 +113,7 @@
   <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" :multiple="uploadTarget !== 'replace'" hidden @change="addFiles" />
   <input ref="cameraInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden @change="addFiles" />
   <PhotoDetailPreview v-if="zoom && draft?.assets[zoom]" :image="draft.assets[zoom]" :label="draft.name" @close="zoom = ''" />
-  <ProductPhotoAssistant v-if="editor && draft" photo-only draft :initial-image="draft.assets[editor]" :initial-color="draft.color || ''" :initial-target-color="generating ? draft.color || '' : ''" :initial-references="draft.references.filter(k => k !== editor).slice(0, 4).map(k => draft!.assets[k])" :apply-hint="tr('Confira e salve as fotos deste produto ao voltar ao gerenciador.')" @close="editor = ''; generating = false" @result="applyEdited" />
+  <ProductPhotoAssistant v-if="editor && draft" photo-only draft :initial-image="draft.assets[editor]" :initial-color="draft.color || ''" :initial-target-color="draft.color || ''" :initial-color-references="draft.gallery.filter(k => !draft!.generated?.includes(k)).slice(0, 4).map(k => draft!.assets[k])" :initial-references="draft.references.filter(k => k !== editor).slice(0, 4).map(k => draft!.assets[k])" :apply-hint="tr('Confira e salve as fotos deste produto ao voltar ao gerenciador.')" @close="editor = ''; generating = false" @result="applyEdited" />
   <ProductPhotoShare v-if="sharingPhotos" :item-ids="items.map(i => i.id)" :photo="sharePhoto" @close="sharingPhotos = false" />
 </template>
 

@@ -22,6 +22,9 @@ export interface ReplenishmentProduct extends LabelProduct {
   blocked_reason: string | null
   last_store_exit_at: string | null
   has_store_history: boolean
+  replenishment_brand?: string
+  replenishment_group?: string[]
+  replenishment_model?: string
 }
 
 export function replenishmentAvailable(item: ReplenishmentProduct): number {

@@ -8,15 +8,22 @@ loja e pelo menos uma unidade no depósito**. Cada cor/tamanho continua sendo se
 próprio cadastro. Não agrupa saldos de peças semelhantes nem presume que um saldo
 desconhecido seja zero.
 
-A prioridade vem das movimentações da **loja**, antes de paginar: as últimas
-saídas aparecem primeiro, seguidas dos itens com passagem pela loja sem data de
-baixa identificável e, por último, dos itens sem histórico na loja. A linha mostra
-**Última baixa na loja**, **Já esteve na loja** ou **Sem histórico na loja**.
-Entradas no depósito, alterações no cadastro e conferências repetidas de saldo
-zero não promovem um produto na fila. Assim, novidades reservadas no depósito
-continuam disponíveis ao final, sem passar à frente das peças que acabaram.
-Ao buscar um código/nome, a correspondência exata continua tendo prioridade sobre
-resultados semelhantes; a recência desempata os resultados da mesma relevância.
+A lista forma um percurso de separação por **marca (A–Z) → modelo → baixa recente**,
+antes da paginação. Variações do mesmo modelo ficam juntas mesmo quando pertencem
+a grades distintas. O modelo ignora apenas sufixos de tamanho/cor confirmados no
+cadastro; códigos diferentes continuam separados. Categoria/unidade também separam
+modelos homônimos. Marcas sem nome vêm por último; os aliases DG/Dolce & Gabbana
+são tratados como a mesma marca. Cabeçalhos discretos identificam cada grupo.
+
+Dentro da marca, o modelo com a baixa mais recente vem primeiro, seguido dos
+modelos com passagem pela loja e dos sem histórico. Dentro do modelo, a recência
+ordena as variações. Assim, uma variação antiga pode acompanhar outra recente do
+mesmo modelo, evitando voltar à mesma prateleira. Não unifica cadastros ou saldos.
+A linha conserva **Última baixa na loja**, **Já esteve na loja** ou **Sem histórico
+na loja**. Entradas no depósito e alterações cadastrais não promovem a prioridade.
+A busca prioriza os grupos com correspondência exata, sem espalhar suas variantes.
+Ordenação, agregados e paginação são feitos em SQL com metadados; fotos e o catálogo
+completo não são baixados para o navegador. Seleção entre páginas é preservada.
 
 A data considera saídas, transferências da loja e ajustes que efetivamente zeraram
 seu saldo. Os saldos antes/depois do movimento representam o total, por isso não

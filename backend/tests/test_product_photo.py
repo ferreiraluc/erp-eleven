@@ -168,3 +168,39 @@ def test_explicit_color_request_keeps_one_product_and_overrides_free_text_color_
     assert all(call['n'] == 1 and 'never a collage' in call['prompt'] for call in calls)
     assert 'Keep the original color' in calls[0]['prompt']
     assert 'target color (JSON data): "Preto"' in calls[1]['prompt']
+    assert 'If they are the same color, preserve' in calls[1]['prompt']
+    assert 'Match the original product color' not in calls[1]['prompt']
+
+
+def test_catalog_routes_own_color_photos_and_cache_identity(client, monkeypatch):
+    from app.schemas.product_photo import PhotoEditResponse
+    calls = []
+    def edit(image, **options):
+        calls.append((image, options)); return PhotoEditResponse(image=picture('JPEG'), model='test')
+    monkeypatch.setattr(service, 'edit_catalog', edit)
+    base, own, other = picture('JPEG', (201, 200)), picture('JPEG', (202, 200)), picture('JPEG', (203, 200))
+    for source in (own, own, other):
+        result = client.post('/photo/catalog', json={'image': base, 'confirmed': True,
+            'target_color': 'Azul', 'color_references': [source]})
+        assert result.status_code == 200, result.text
+    assert len(calls) == 2
+    assert calls[0][1]['color_reference_indexes'] == [1]
+    assert calls[0][1]['references'][0].data == prepare_label_image(own).data
+
+
+def test_color_prompt_uses_own_photo_shade_and_preserves_same_color(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, 'OPENAI_API_KEY', 'isolated-test-only')
+    calls = []
+    def post(url, **kwargs):
+        calls.append(kwargs['json']); raise RuntimeError('no network')
+    monkeypatch.setattr(service.requests, 'post', post)
+    image = prepare_label_image(picture())
+    with pytest.raises(service.PhotoError):
+        service.edit_catalog(image, [image], metadata={'color': 'Azul'}, color_reference_indexes=[1])
+    prompt = calls[0]['prompt']
+    assert 'target color (JSON data): "Azul"' in prompt
+    assert 'DESTINATION COLOR REFERENCES: Images [2]' in prompt
+    assert 'actual shade, undertone and material finish' in prompt
+    assert 'If the model reference is already the same color' in prompt
+    assert 'never to override the destination color' in prompt

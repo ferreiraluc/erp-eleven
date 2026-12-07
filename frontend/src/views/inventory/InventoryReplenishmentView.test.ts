@@ -290,7 +290,7 @@ it('shows the three store-history states while keeping the order supplied by the
   expect(rows[1].querySelector('.store-history')?.textContent).toContain('Última baixa na loja:')
   expect(rows[2].querySelector('.store-history')?.textContent).toBe('Já esteve na loja')
   expect(root.querySelector('.intro')?.textContent).toContain(
-    'As últimas baixas na loja aparecem primeiro',
+    'Produtos agrupados por marca e modelo',
   )
   expect(mocks.confirm).not.toHaveBeenCalled()
 })
@@ -695,4 +695,17 @@ it('translates the operational flow into Spanish', async () => {
   expect(root.textContent).toContain('Reposición')
   await click('Repuesto')
   expect(document.body.textContent).toContain('Confirmar reposición e imprimir')
+})
+
+it('shows one model heading for adjacent variants and repeats the heading on the next page', async () => {
+  const grouped = { replenishment_group: ['eleven', 'camiseta', '', 'un'], replenishment_model: 'Camiseta' }
+  paginatedProducts([[{ ...product, ...grouped }, { ...other, ...grouped }], [{ ...other, id: 'p4', ...grouped }]])
+  await mount()
+  expect(root.querySelectorAll('.picking-group')).toHaveLength(1)
+  expect(root.querySelector('.picking-group')?.textContent).toContain('Eleven')
+  await check('.product-check')
+  await click('Próxima')
+  expect(root.querySelectorAll('.picking-group')).toHaveLength(1)
+  expect(root.textContent).toContain('1 selecionados')
+  expect(mocks.confirm).not.toHaveBeenCalled()
 })

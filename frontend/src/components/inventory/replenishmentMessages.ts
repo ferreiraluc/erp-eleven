@@ -1,11 +1,12 @@
 export const replenishmentMessages = {
   pt: {
     title: 'Reposição',
+    unbranded: 'Sem marca',
     inventory: 'Estoque',
     labels: 'Etiquetas',
     refresh: 'Atualizar',
     intro:
-      'Produtos sem unidades na loja e com saldo no depósito. As últimas baixas na loja aparecem primeiro; itens sem histórico na loja ficam por último. Confira as peças antes de repor.',
+      'Produtos agrupados por marca e modelo para buscar juntos no depósito. Dentro de cada marca, os modelos com baixas mais recentes vêm primeiro; depois, os sem histórico na loja.',
     search: 'Buscar na reposição',
     placeholder: 'Produto, código, marca, cor ou tamanho…',
     find: 'Buscar',
@@ -90,6 +91,7 @@ export const replenishmentMessages = {
   },
   es: {
     title: 'Reposición',
+    unbranded: 'Sin marca',
     viewPhotos: 'Ver fotos de {name}',
     noPhoto: '{name} no tiene foto',
     photoLoading: 'Abriendo foto…',
@@ -99,7 +101,7 @@ export const replenishmentMessages = {
     labels: 'Etiquetas',
     refresh: 'Actualizar',
     intro:
-      'Productos sin unidades en la tienda y con stock en el depósito. Las últimas salidas de la tienda aparecen primero; los artículos sin historial en la tienda quedan al final. Revise las prendas antes de reponer.',
+      'Productos agrupados por marca y modelo para recogerlos juntos en el depósito. Dentro de cada marca, primero los modelos con salidas recientes; después los que no tienen historial en tienda.',
     search: 'Buscar en reposición',
     placeholder: 'Producto, código, marca, color o talla…',
     find: 'Buscar',
@@ -179,6 +181,7 @@ export const replenishmentMessages = {
   },
   en: {
     title: 'Replenishment',
+    unbranded: 'No brand',
     viewPhotos: 'View photos of {name}',
     noPhoto: '{name} has no photo',
     photoLoading: 'Opening photo…',
@@ -188,7 +191,7 @@ export const replenishmentMessages = {
     labels: 'Labels',
     refresh: 'Refresh',
     intro:
-      'Products with no units in the store and stock in the warehouse. The latest store stock exits appear first; products with no store history appear last. Check the pieces before replenishing.',
+      'Products grouped by brand and model for picking together in the warehouse. Within each brand, models with recent store exits come first, then those without store history.',
     search: 'Search replenishment',
     placeholder: 'Product, code, brand, color or size…',
     find: 'Search',
