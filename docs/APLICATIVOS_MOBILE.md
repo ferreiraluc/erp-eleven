@@ -596,3 +596,18 @@ Pacote Android 1.0.12 preparado a partir de `8c06443e7b5c`, workflow FCM
 conferidos. SHA-256 do APK: `2b1f250443b51d201241a66d45de8012c5470a982b4e7756c9d2e291e586fa6e`.
 Mantém o certificado dos APKs anteriores. As verificações Android e iOS simulador
 passaram; compartilhamento WhatsApp em aparelho físico continua a conferir pelo usuário.
+
+### Reposição agrupada e cor baseada nas fotos próprias (1.0.13, build 14)
+
+A reposição mostra cabeçalhos por marca/modelo e conserva seleção entre páginas.
+O editor envia separadamente as fotos reais do próprio item para orientar a
+tonalidade da cor cadastrada, mantendo a referência de outro produto para modelo
+e detalhes. A correção da fila ocorre no backend; a interface incorporada e o
+envio das referências de cor pelo editor exigem atualizar o APK.
+
+Pacote assinado a partir de `3f5e6a2ffcc2`, workflow com FCM `47941680456`.
+Manifesto, build 14, ausência de debug, handlers de push, certificado existente e
+assinaturas v2/v3 conferidos. APK: 46,001,852 bytes; SHA-256:
+`4f60ae7c59e1e4b2e8e2b8db765f966562db1120822d64f206d2ae0b6385d02e`. Android e iOS simulador compilaram.
+Testes e revisão visual usam referências sintéticas; não houve geração paga nem
+impressão física. Fidelidade da IA exige conferência na revisão existente.
