@@ -13,6 +13,7 @@ class PhotoEditRequest(PhotoRequest):
     target_color: str | None = Field(default=None, max_length=50)
     instructions: str = Field(default="", max_length=1000)
     references: list[Annotated[str, Field(max_length=MAX_ENCODED_LENGTH)]] = Field(default_factory=list, max_length=4)
+    color_references: list[Annotated[str, Field(max_length=MAX_ENCODED_LENGTH)]] = Field(default_factory=list, max_length=4)
 
 
 class ProductPhotoResponse(BaseModel):

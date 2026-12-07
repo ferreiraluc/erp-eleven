@@ -321,7 +321,7 @@ def test_another_size_reuses_family_generation_and_next_batch_skips_it(studio_ap
     assert prepare(client, [second], styles=['hanger'], regenerate=True).status_code == 200
 
 
-def test_stored_detail_references_replace_generated_cover_as_generation_input(studio_app, monkeypatch):
+def test_stored_model_references_keep_own_gallery_for_color_evidence(studio_app, monkeypatch):
     factory, client, _ = studio_app
     identity = add(factory)
     refs = [picture('JPEG', (201, 200)), picture('JPEG', (202, 200))]
@@ -340,5 +340,50 @@ def test_stored_detail_references_replace_generated_cover_as_generation_input(st
     from PIL import Image
     import base64, io
     images = [calls[0][0], *calls[0][1]]
-    assert [Image.open(io.BytesIO(base64.b64decode(image.data))).size for image in images] == [(201, 200), (202, 200)]
-    assert client.get(f"/api/product-studio/jobs/{batch['jobs'][0]['id']}/references").json()['photos'] == refs
+    assert [Image.open(io.BytesIO(base64.b64decode(image.data))).size for image in images] == [(201, 200), (203, 200), (202, 200)]
+    assert client.get(f"/api/product-studio/jobs/{batch['jobs'][0]['id']}/references").json()['photos'] == [refs[0], picture('JPEG', (203, 200)), refs[1]]
+
+
+@pytest.mark.parametrize('color', ['Azul', 'Preto', 'Bege'])
+def test_destination_gallery_defines_color_even_with_another_color_model_reference(studio_app, monkeypatch, color):
+    factory, client, _ = studio_app
+    identity = add(factory)
+    model = picture('JPEG', (201, 200))
+    own = picture('JPEG', (202, 200))
+    with factory() as db:
+        item = db.get(Item, uuid.UUID(identity))
+        item.color, item.image_data = color, own
+        item.photo_references, item.photo_references_explicit = [model], True
+        db.commit()
+    batch = launch(client, [identity], styles=['hanger'])
+    calls = []
+    def generate(image, refs, **options):
+        calls.append((image, refs, options)); return generated(**options)
+    monkeypatch.setattr(studio, 'edit_catalog', generate)
+    assert studio.run_once(factory)
+    assert len(calls) == 1
+    from app.services.ocr_images import prepare_label_image
+    image, refs, options = calls[0]
+    assert image.data == prepare_label_image(model).data
+    assert refs[0].data == prepare_label_image(own).data
+    assert options['target_color'] == color and options['color_reference_indexes'] == [1]
+    evidence = client.get(f"/api/product-studio/jobs/{batch['jobs'][0]['id']}/references").json()
+    assert evidence['photos'] == [model, own] and evidence['color_reference_indexes'] == [1]
+    assert evidence['current'] is True
+
+
+def test_changed_destination_color_photo_stops_before_paid_dispatch(studio_app, monkeypatch):
+    factory, client, _ = studio_app
+    identity = add(factory)
+    with factory() as db:
+        item = db.get(Item, uuid.UUID(identity))
+        item.photo_references, item.photo_references_explicit = [picture('JPEG', (200, 202))], True
+        db.commit()
+    batch = launch(client, [identity], styles=['hanger'])
+    with factory() as db:
+        db.get(Item, uuid.UUID(identity)).image_data = picture('JPEG', (205, 200))
+        db.commit()
+    assert studio.run_once(factory)  # fixture rejects any paid call
+    result = client.get(f"/api/product-studio/batches/{batch['id']}").json()['jobs'][0]
+    assert result['status'] == 'failed' and result['error_code'] == 'source_changed'
+    assert result['actual_usd'] == 0

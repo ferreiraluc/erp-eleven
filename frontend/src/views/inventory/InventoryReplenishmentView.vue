@@ -138,9 +138,11 @@
         <p v-if="loadError" class="notice error" role="alert">{{ t('loadError') }}</p>
         <p v-else-if="!loading && !items.length" class="empty-message">{{ t('empty') }}</p>
         <div class="product-list" :aria-busy="loading">
+          <template v-for="(item, index) in items" :key="item.id">
+          <h3 v-if="item.replenishment_group && (index === 0 || JSON.stringify(item.replenishment_group) !== JSON.stringify(items[index - 1].replenishment_group))" class="picking-group">
+            <span>{{ item.brand || t('unbranded') }}</span><strong>{{ item.replenishment_model }}</strong>
+          </h3>
           <article
-            v-for="item in items"
-            :key="item.id"
             class="product-row"
             :class="{ blocked: !canReplenish(item), selected: selectedIds.includes(item.id) }"
           >
@@ -215,6 +217,7 @@
               </button>
             </div>
           </article>
+          </template>
         </div>
         <div class="pagination">
           <button
@@ -941,6 +944,9 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.picking-group { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; margin:12px 0 0; padding:10px 14px; background:#eff6ff; border-radius:10px; font-size:.85rem; color:#334155; }
+.picking-group span { color:#2563eb; font-weight:700; }
+.picking-group strong { font-weight:500; }
 .replenishment-view {
   min-height: 100dvh;
   background: #f6f8fb;

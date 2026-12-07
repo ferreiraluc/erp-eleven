@@ -307,3 +307,26 @@ mesmo gerenciador. O estúdio e suas gerações continuam acessíveis ao fechar 
 
 Referências técnicas: [Capacitor Share](https://capacitorjs.com/docs/apis/share) e
 [Web Share](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share).
+
+## Cor do produto e referências com papéis distintos — 07/12/2026
+
+A geração em lote envia explicitamente a cor cadastrada como destino. As fotos
+originais da galeria do próprio item orientam a tonalidade real; as referências
+reaproveitadas de outra cor orientam modelo, construção, logos e detalhes. As fotos
+próprias são incluídas antes dos detalhes extras no limite de cinco referências;
+imagens identificadas como geradas pelo estúdio não são evidência de cor real.
+A prévia registra quais imagens têm esse papel. Uma mudança nessas fotos antes
+do processamento bloqueia a chamada paga e exige preparar outro lote.
+
+A instrução preserva a cor quando as referências já correspondem ao destino; quando
+são diferentes, aplica à peça a cor/tonalidade das fotos próprias correspondentes
+à cor cadastrada. Logos, estampas e ferragens conservam suas cores. O texto livre
+não prevalece sobre essa regra. Sem fotos próprias reais, usa o nome da cor como
+simulação; sem cor informada, preserva a referência. Não há consulta visual extra,
+retentativa paga automática nem promessa de equivalência exata: a revisão humana
+continua obrigatória antes de publicar a imagem.
+
+No gerenciador, o editor recebe a cor cadastrada e mostra as fotos próprias usadas
+como evidência. Se o operador pedir outra cor no campo manual, as fotos da cor
+cadastrada deixam de ser usadas como evidência desse novo tom. Novas gerações
+mantêm seus limites, confirmação, orçamento e original preservada.

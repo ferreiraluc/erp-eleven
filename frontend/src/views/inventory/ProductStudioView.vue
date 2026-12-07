@@ -62,7 +62,8 @@
               ></label
             >
           </div>
-          <label class="studio-brief">{{ tr('Orientações para a imagem') }}<textarea v-model="instructions" rows="3" maxlength="1000" :disabled="busy" :placeholder="tr('Ex.: destacar o logo e a textura; fundo claro. Para outra cor, descreva a variação desejada.')" /></label>
+          <label class="studio-brief">{{ tr('Orientações para a imagem') }}<textarea v-model="instructions" rows="3" maxlength="1000" :disabled="busy" :placeholder="tr('Ex.: destacar o logo e a textura; fundo claro. A cor segue o cadastro e as fotos do próprio item.')" /></label>
+          <p class="muted">{{ tr('O modelo vem das referências; a cor e a tonalidade vêm das fotos do próprio item, conforme a cor cadastrada.') }}</p>
           <p class="muted">{{ tr('Variações de cor são simulações. Confira a peça real antes de aplicar a foto ao catálogo.') }}</p>
           <label class="check-line"><input v-model="groupVariants" type="checkbox" :disabled="busy" />{{ tr('Uma geração por modelo e cor da mesma grade, para replicar nos tamanhos selecionados.') }}</label>
           <label class="budget-label"

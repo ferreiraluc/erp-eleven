@@ -165,5 +165,6 @@ def references(identity: uuid.UUID, response: Response, db: Session = Depends(ge
     if not item:
         raise HTTPException(404, 'image_not_found')
     photos, _, version = studio.source(db, item)
-    return {'photos': ([photos[0], *(job.references or []), *photos[1:]][:5] if photos else []),
-            'current': version == job.source_version}
+    photos, color_indexes = studio.reference_plan(db, item, job.references or [])
+    return {'photos': photos, 'color_reference_indexes': color_indexes,
+            'current': version == job.source_version and studio.color_references_current(db, item, job)}

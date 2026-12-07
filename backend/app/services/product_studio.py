@@ -79,6 +79,29 @@ def source(db, item):
     return photos, metadata, version
 
 
+def reference_plan(db, item, extra=()):
+    """Keep identity/details plus the destination's own real gallery as color evidence."""
+    originals = original_photos(db, item)
+    if not originals:
+        return [], []
+    gallery = list(dict.fromkeys(p for p in [item.image_data, *(item.additional_images or [])] if p))
+    generated = {row[0] for row in db.query(Job.gallery_sha256).filter(
+        Job.gallery_sha256.in_([digest(p) for p in gallery])).all()}
+    own = [p for p in gallery if digest(p) not in generated]
+    # Reserve a slot for actual destination color before any extra close-ups.
+    photos = list(dict.fromkeys([originals[0], *own, *extra, *originals[1:]]))[:5]
+    indexes = [index for index, photo in enumerate(photos) if photo in own]
+    return photos, indexes
+
+
+def color_references_current(db, item, job):
+    expected = job.product_snapshot.get('color_reference_hashes')
+    if expected is None:  # Preserve review of already-generated legacy jobs.
+        return True
+    photos, indexes = reference_plan(db, item, job.references or [])
+    return expected == [digest(photos[index]) for index in indexes]
+
+
 def job_view(row, *, thumbnail=False):
     data = {'id': str(row.id), 'item_id': str(row.item_id), 'status': row.status, 'style': row.style,
             'product': row.product_snapshot, 'source_version': row.source_version,
@@ -186,11 +209,12 @@ def prepare(db, request, user):
         photos, metadata, version = source(db, item)
         if not photos:
             raise HTTPException(422, 'product_without_photo')
-        # Extra close-ups take precedence after the primary reference, up to 5.
-        photos = [photos[0], *request.references, *photos[1:]][:5]
+        photos, color_indexes = reference_plan(db, item, request.references)
         render_key = generation_key(item, request.group_variants)
         snapshot = {**metadata, 'generation_key': render_key, 'inventory_code': item.inventory_code or item.sku_internal,
                     'size': item.size, 'reference_hashes': [digest(p) for p in photos],
+                    'color_reference_hashes': [digest(photos[index]) for index in color_indexes],
+                    'color_reference_indexes': color_indexes,
                     'instructions': request.instructions.strip(),
                     'targets': [{'id': str(row.id), 'name': row.name, 'color': row.color, 'size': row.size,
                                  'inventory_code': row.inventory_code or row.sku_internal, 'group_key': row.group_key}
@@ -290,7 +314,7 @@ def review(db, identity, request, user):
         if not request.details_checked:
             raise HTTPException(422, 'details_required')
         item = db.query(Item).filter(Item.id == job.item_id, Item.deleted_at.is_(None)).with_for_update().first()
-        if not item or source(db, item)[2] != job.source_version:
+        if not item or source(db, item)[2] != job.source_version or not color_references_current(db, item, job):
             raise HTTPException(409, 'source_changed')
         if not item.image_data:
             raise HTTPException(409, 'primary_photo_required')
@@ -344,12 +368,12 @@ def run_once(factory=None):
             db.commit()
             return True
         photos, metadata, version = source(db, item)
-        if version != job.source_version:
+        if version != job.source_version or not color_references_current(db, item, job):
             job.status, job.error_code, job.references, job.actual_usd = 'failed', 'source_changed', None, 0
             job.reference_bytes = 0
             db.commit()
             return True
-        photos = [photos[0], *(job.references or []), *photos[1:]][:5]
+        photos, color_indexes = reference_plan(db, item, job.references or [])
         spent = sum((other.actual_usd if other.actual_usd is not None else other.estimated_usd)
                     for other in db.query(Job).filter(Job.batch_id == batch.id,
                         Job.status.in_(('review', 'approved', 'rejected', 'uncertain'))).all())
@@ -364,7 +388,10 @@ def run_once(factory=None):
         db.commit()
     try:
         refs = [prepare_label_image(photo) for photo in photos]
-        result = edit_catalog(refs[0], refs[1:], style=style, model=model, quality=quality, metadata=metadata, **({'instructions': instructions} if instructions else {}))
+        result = edit_catalog(refs[0], refs[1:], style=style, model=model, quality=quality,
+                              metadata=metadata, target_color=metadata['color'].strip(),
+                              color_reference_indexes=color_indexes,
+                              **({'instructions': instructions} if instructions else {}))
         raw = compress_image(base64.b64decode(result.image.split(',', 1)[1], validate=True))
         thumb = data_url(compress_image(raw, edge=280, limit=35_000))
         status, error = 'review', None

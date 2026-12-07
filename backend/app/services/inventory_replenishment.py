@@ -6,6 +6,8 @@ from sqlalchemy.orm import load_only
 from ..models.inventory import Item, MovementType, StockMovement
 from . import product_labels as labels
 from .inventory_search import build_search
+from .inventory_grade_management import model_name
+from .replenishment_order import picking_order
 from .inventory_history import timestamp
 from .inventory_service import StockMovementError, create_movement
 
@@ -73,16 +75,13 @@ def list_items(db, *, q='', page=1):
         query = query.filter(search.condition)
     total = query.with_entities(Item.id).count()
     history = store_history(db, query)
-    has_history = history.c.item_id.isnot(None)
-    order = [history.c.last_store_exit_at.desc().nullslast(), has_history.desc(),
-             func.lower(Item.name), Item.id]
-    if search:
-        order.insert(0, search.rank)
+    route, order = picking_order(db, query, history, search)
     fields = (*labels.FIELDS, Item.brand, Item.location, Item.updated_at)
-    rows = (query.outerjoin(history, history.c.item_id == Item.id)
+    rows = (labels.items_query(db).join(route, route.c.id == Item.id)
             .options(load_only(*fields, raiseload=True))
             .add_columns((Item.image_data.isnot(None) & (Item.image_data != '')).label('has_image'),
-                         history.c.last_store_exit_at, has_history)
+                         route.c.last_exit, route.c.has_history,
+                         route.c.brand, route.c.model, route.c.category, route.c.unit)
             .order_by(*order).offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE).all())
     return dict(items=[dict(labels.item_view(item), brand=item.brand, location=item.location,
                             updated_at=item.updated_at, has_image=bool(has_image),
@@ -90,8 +89,11 @@ def list_items(db, *, q='', page=1):
                             available_loja=item.available_loja, available_deposito=item.available_deposito,
                             blocked_reason=blocked_reason(item),
                             last_store_exit_at=timestamp(last_store_exit_at),
-                            has_store_history=bool(has_store_history))
-                       for item, has_image, last_store_exit_at, has_store_history in rows],
+                            has_store_history=bool(has_store_history),
+                            replenishment_brand=brand,
+                            replenishment_group=[brand, model, category, unit],
+                            replenishment_model=model_name(item.name, item.size, item.color))
+                       for item, has_image, last_store_exit_at, has_store_history, brand, model, category, unit in rows],
                 total=total, page=page, page_size=PAGE_SIZE)
 
 

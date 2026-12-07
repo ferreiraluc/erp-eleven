@@ -350,3 +350,57 @@ def test_ambiguous_zero_adjustment_never_replaces_an_older_confirmed_store_exit(
     result = listing(client)['items'][0]
     assert result['has_store_history'] is True
     assert parsed_exit(result).replace(tzinfo=None) == BASE
+
+
+@pytest.mark.parametrize('env_name', ['priority_env', 'replenishment_pg'])
+def test_picking_route_keeps_brands_and_models_together_before_paging(request, env_name):
+    factory, client, *_ = request.getfixturevalue(env_name)
+    with factory() as db:
+        db.execute(update(Item).values(is_active=False))
+        rows = []
+        for index in range(43):
+            row = product(db, 'Camiseta 123 Azul ' + str(index + 30))
+            row.brand, row.category, row.size, row.color = 'Boss', 'Camisetas', str(index + 30), 'Azul'
+            # Different independent grades must still be adjacent for picking.
+            row.group_key = 'grade-' + str(index)
+            rows.append(row)
+        movement(db, rows[0].id, at=BASE + timedelta(days=5))
+        older_model = product(db, 'Camiseta 456 S')
+        older_model.brand, older_model.size = 'Boss', 'S'
+        movement(db, older_model.id, at=BASE + timedelta(days=4))
+        first_brand = product(db, 'Camiseta 999 S')
+        first_brand.brand, first_brand.size = 'Armani', 'S'
+        movement(db, first_brand.id, at=BASE - timedelta(days=10))
+        last_brand = product(db, 'Camiseta 123 Preto M')
+        last_brand.brand, last_brand.size, last_brand.color = 'Zegna', 'M', 'Preto'
+        movement(db, last_brand.id, at=BASE + timedelta(days=10))
+        expected_family = {str(row.id) for row in rows}
+        first_id, older_id, last_id = map(lambda row: str(row.id), (first_brand, older_model, last_brand))
+        db.commit()
+    pages = [listing(client, page=page) for page in (1, 2)]
+    all_rows = [row for page in pages for row in page['items']]
+    assert pages[0]['total'] == pages[1]['total'] == 46
+    assert [all_rows[0]['id'], all_rows[-2]['id'], all_rows[-1]['id']] == [first_id, older_id, last_id]
+    assert {row['id'] for row in all_rows[1:44]} == expected_family
+    assert len({tuple(row['replenishment_group']) for row in all_rows[1:44]}) == 1
+    assert all(row['replenishment_model'] == 'Camiseta 123' for row in all_rows[1:44])
+    assert len({row['id'] for row in all_rows}) == 46
+    assert all(row['stock_loja'] == 0 and row['stock_deposito'] == 5 for row in all_rows)
+
+
+def test_picking_model_keeps_different_codes_separate_and_color_suffixes_together(priority_env):
+    factory, client = priority_env
+    with factory() as db:
+        a = product(db, 'Bone 2001020 S Preto')
+        b = product(db, 'Bone 2001020 Azul M')
+        c = product(db, 'Bone 2001021 L')
+        for row in (a, b, c): row.brand = 'Boss'
+        a.size, a.color, b.size, b.color, c.size = 'S', 'Preto', 'M', 'Azul', 'L'
+        movement(db, a.id, at=BASE + timedelta(days=2))
+        movement(db, c.id, at=BASE + timedelta(days=1))
+        ids = [str(row.id) for row in (a, b, c)]
+        db.commit()
+    rows = listing(client)['items']
+    assert [r['id'] for r in rows] == ids
+    assert rows[0]['replenishment_group'] == rows[1]['replenishment_group']
+    assert rows[1]['replenishment_group'] != rows[2]['replenishment_group']

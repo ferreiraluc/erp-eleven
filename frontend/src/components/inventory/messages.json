@@ -3635,5 +3635,9 @@
   "Nenhuma foto disponível nos produtos selecionados.": ["No hay fotos disponibles en los productos seleccionados.", "No photos available in the selected products."],
   "O aparelho não conseguiu compartilhar. Tente novamente ou baixe as fotos.": ["El dispositivo no pudo compartir. Inténtalo de nuevo o descarga las fotos.", "The device could not share. Try again or download the photos."],
   "Selecione um lote menor: até 50 fotos diferentes e 40 MB por compartilhamento.": ["Selecciona un lote menor: hasta 50 fotos diferentes y 40 MB por envío.", "Select a smaller batch: up to 50 different photos and 40 MB per share."],
-  "Selecione até 100 produtos por operação de fotos.": ["Selecciona hasta 100 productos por operación de fotos.", "Select up to 100 products per photo operation."]
+  "Selecione até 100 produtos por operação de fotos.": ["Selecciona hasta 100 productos por operación de fotos.", "Select up to 100 products per photo operation."],
+  "Cor e tonalidade: fotos do próprio produto. As outras referências orientam o modelo e os detalhes.": ["Color y tono: fotos del propio producto. Las otras referencias guían el modelo y los detalles.", "Color and shade: photos of this product. Other references guide its model and details."],
+  "Ex.: destacar o logo e a textura; fundo claro. A cor segue o cadastro e as fotos do próprio item.": ["Ej.: destacar el logo y la textura; fondo claro. El color sigue el registro y las fotos del propio artículo.", "E.g. highlight the logo and texture; light background. Color follows the record and the item’s own photos."],
+  "O modelo vem das referências; a cor e a tonalidade vêm das fotos do próprio item, conforme a cor cadastrada.": ["El modelo viene de las referencias; el color y el tono vienen de las fotos del propio artículo, según el color registrado.", "The model comes from the references; color and shade come from the item’s own photos, matching its registered color."],
+  "Ampliar referência da cor {color}": ["Ampliar referencia del color {color}", "Enlarge reference for color {color}"]
 }

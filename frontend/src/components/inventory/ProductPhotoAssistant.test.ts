@@ -241,3 +241,19 @@ it('uses a saved reference for a single explicit new color without generating th
   button('Gerar 1 imagem com créditos').click(); await flushPhoto()
   expect(mock.generateCatalog).toHaveBeenCalledExactlyOnceWith('beige-source', expect.any(AbortSignal), ['logo-detail'], '', 'Preto')
 })
+
+it('keeps the other-color model and sends the own product photos separately for its actual shade', async () => {
+  await mount({ photoOnly: true, draft: true, initialImage: 'beige-model', initialReferences: ['logo-detail'], initialColor: 'Azul', initialTargetColor: 'Blue', initialColorReferences: ['own-blue'] }, false)
+  expect(document.querySelector('.photo-color-evidence img')?.getAttribute('src')).toBe('own-blue')
+  button('Gerar no cabide').click(); await nextTick()
+  button('Gerar 1 imagem com créditos').click(); await flushPhoto()
+  expect(mock.generateCatalog).toHaveBeenCalledExactlyOnceWith('beige-model', expect.any(AbortSignal), ['logo-detail'], '', 'Blue', ['own-blue'])
+})
+
+it('does not use the old product color as shade evidence when manually requesting another color', async () => {
+  await mount({ photoOnly: true, draft: true, initialImage: 'beige-model', initialColor: 'Azul', initialTargetColor: 'Preto', initialColorReferences: ['own-blue'] }, false)
+  expect(document.querySelector('.photo-color-evidence')).toBeNull()
+  button('Gerar no cabide').click(); await nextTick()
+  button('Gerar 1 imagem com créditos').click(); await flushPhoto()
+  expect(mock.generateCatalog).toHaveBeenCalledExactlyOnceWith('beige-model', expect.any(AbortSignal), [], '', 'Preto')
+})
