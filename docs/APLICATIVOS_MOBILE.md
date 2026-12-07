@@ -590,3 +590,9 @@ os mesmos limites e limpeza do cache privado; o lote é limitado a 50 fotos/40 M
 No web, baixar várias gera ZIP; no app, salvar/compartilhar usa o menu nativo com os
 arquivos individuais. Esta atualização exige novo APK, pois a interface é incorporada.
 Ver [operações e limites](ESTUDIO_PRODUTOS.md#edição-em-lote-outras-cores-e-compartilhamento--07122026).
+
+Pacote Android 1.0.12 preparado a partir de `8c06443e7b5c`, workflow FCM
+`47930337409`, com manifesto `com.elevenparispy.erp`, build 13 e assinatura v2/v3
+conferidos. SHA-256 do APK: `2b1f250443b51d201241a66d45de8012c5470a982b4e7756c9d2e291e586fa6e`.
+Mantém o certificado dos APKs anteriores. As verificações Android e iOS simulador
+passaram; compartilhamento WhatsApp em aparelho físico continua a conferir pelo usuário.
