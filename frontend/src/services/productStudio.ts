@@ -152,6 +152,7 @@ export const productStudio = {
 }
 
 const errors: Record<string, string> = {
+  photo_export_limit: 'Selecione um lote menor: até 50 fotos diferentes e 40 MB por compartilhamento.',
   photo_manager_changed: 'As fotos ou os dados de um produto mudaram. Recarregue as fotos antes de salvar; nenhuma alteração deste pedido foi aplicada.',
   photo_manager_unknown_image: 'Uma foto não está mais disponível. Recarregue o produto e tente novamente.',
   photo_manager_full: 'Um produto ultrapassa 5 fotos ou 5 referências. Libere espaço ou escolha substituir a galeria. Nenhuma alteração foi salva.',

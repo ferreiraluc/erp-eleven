@@ -233,3 +233,11 @@ it('does not import a detail camera result after the editor has been closed', as
   finish([new File(['late'], 'late.jpg', { type: 'image/jpeg' })]); await flushPhoto()
   expect(mock.prepareGalleryFile).not.toHaveBeenCalled()
 })
+
+it('uses a saved reference for a single explicit new color without generating the original again', async () => {
+  await mount({ photoOnly: true, draft: true, initialImage: 'beige-source', initialReferences: ['logo-detail'], initialColor: 'Preto', initialTargetColor: 'Preto' }, false)
+  expect(mock.generateCatalog).not.toHaveBeenCalled()
+  button('Gerar no cabide').click(); await nextTick()
+  button('Gerar 1 imagem com créditos').click(); await flushPhoto()
+  expect(mock.generateCatalog).toHaveBeenCalledExactlyOnceWith('beige-source', expect.any(AbortSignal), ['logo-detail'], '', 'Preto')
+})

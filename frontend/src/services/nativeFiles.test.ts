@@ -117,3 +117,19 @@ it('exports studio JPEG without links or text and rejects non-image data', async
   expect(native.write.mock.calls[0]![0].path).toMatch(/\/produto.jpg$/)
   expect(native.share).toHaveBeenCalledExactlyOnceWith({ files: ['file:\/\/\/private/cache/receipt.pdf'] })
 })
+
+it('shares multiple images together, preserves bytes and never passes text or URLs', async () => {
+  const { shareNativeImages } = await import('./nativeFiles')
+  native.write.mockResolvedValueOnce({ uri: 'file:///a.jpg' }).mockResolvedValueOnce({ uri: 'file:///b.png' })
+  const jpeg = new File([new Uint8Array([255, 216, 255, 1])], 'a.jpg', { type: 'image/jpeg' })
+  const png = new File([new Uint8Array([137,80,78,71,13,10,26,10])], 'b.png', { type: 'image/png' })
+  expect(await shareNativeImages([jpeg, png])).toBe('opened')
+  expect(native.share).toHaveBeenCalledExactlyOnceWith({ files: ['file:///a.jpg', 'file:///b.png'] })
+  expect(atob(native.write.mock.calls[0][0].data).charCodeAt(0)).toBe(255)
+})
+it('cleans the whole partial media bundle when a later file fails or the session changes', async () => {
+  const { shareNativeImages } = await import('./nativeFiles')
+  const jpeg = new File([new Uint8Array([255,216,255])], 'a.jpg', { type: 'image/jpeg' })
+  await expect(shareNativeImages([jpeg, new File(['invalid'], 'b.png', { type: 'image/png' })])).rejects.toMatchObject({ reason: 'invalid' })
+  expect(native.share).not.toHaveBeenCalled(); expect(native.remove).toHaveBeenCalledTimes(1)
+})

@@ -96,3 +96,22 @@ it('rejects copying a full preview and invalidates a preview when selected photo
   expect(button('Confirmar aplicação')).toBeUndefined()
   expect(mock.apply).not.toHaveBeenCalled()
 })
+
+it('removes matching gallery and detail photos from all selected items only after reviewing', async () => {
+  const checks = document.querySelectorAll<HTMLInputElement>('.manager-remove-options input')
+  checks[0].click(); await flush(); checks[2].click(); await flush()
+  button('Conferir exclusão em lote').click(); await flush()
+  expect(mock.preview).toHaveBeenCalledWith(expect.objectContaining({ mode: 'remove', item_ids: ['one', 'two', 'three'], gallery: ['a'], references: ['detail'], uploads: [] }))
+  expect(mock.apply).not.toHaveBeenCalled()
+  // The server supplies the actual affected counts; a no-op must not be confirmable.
+  mock.preview.mockResolvedValueOnce({ preview_token: 'receipt', can_apply: true, items: [{ ...items[0], changed: true, removed_count: 1, removed_reference_count: 1 }] })
+  button('Conferir exclusão em lote').click(); await flush()
+  button('Confirmar exclusão das fotos').click(); await flush()
+  expect(mock.apply).toHaveBeenCalledWith(expect.objectContaining({ mode: 'remove' }), 'receipt')
+})
+it('remembers only the previous saved reference identity and preserves the next product gallery', async () => {
+  await chooseDropdown(document.querySelector('.manager-products'), 'three'); await flush()
+  button('Usar referência anterior para outra cor').click(); await flush()
+  expect(mock.preview).toHaveBeenCalledWith({ source_id: 'one', source_version: 'v1', item_ids: ['three'], mode: 'references', uploads: [], gallery: [], references: ['a', 'detail'] })
+  expect(mock.apply).not.toHaveBeenCalled()
+})

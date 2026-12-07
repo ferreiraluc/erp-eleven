@@ -1,6 +1,6 @@
 <template>
   <div class="studio-page">
-    <ModuleHeader :title="tr('Estúdio de produtos')">
+    <ModuleHeader :title="tr('Editar Fotos')">
       <button
         class="erp-button erp-button--secondary erp-button--sm"
         @click="$router.push('/inventory')"
@@ -825,9 +825,10 @@ function schedulePoll() {
 }
 onMounted(async () => {
   const ids = Array.isArray(window.history.state?.studioItemIds)
-    ? window.history.state.studioItemIds.filter((v: unknown) => typeof v === 'string').slice(0, 100)
+    ? window.history.state.studioItemIds.filter((v: unknown) => typeof v === 'string')
     : []
-  if (ids.length) {
+  if (ids.length > 100) error.value = tr('Selecione até 100 produtos por operação de fotos.')
+  if (ids.length && ids.length <= 100) {
     try {
       for (let offset = 0; offset < ids.length && !disposed; offset += 4) {
         const items = await Promise.all(
@@ -840,6 +841,7 @@ onMounted(async () => {
     }
   }
   if (!disposed) {
+    if (window.history.state?.editPhotos && selected.value.size) await managePhotos()
     await Promise.all([refresh(), searchProducts()])
     schedulePoll()
   }

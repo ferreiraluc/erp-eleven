@@ -17,6 +17,7 @@
           <p v-if="error || nativeError" class="photo-error" role="alert">{{ nativeError || t(error) }}</p>
           <section class="photo-tools" :aria-label="t('generate')">
             <label class="photo-brief">{{ tr('Orientações para a imagem') }}<textarea v-model="instructions" rows="3" maxlength="1000" :disabled="!!busy || editAttempted" :placeholder="tr(draft && !photoOnly ? 'Ex.: destacar o logo e a textura; fundo claro. Informe as cores adicionais no campo abaixo.' : 'Ex.: destacar o logo e a textura; fundo claro.')" /></label>
+            <label v-if="photoOnly && draft" class="photo-colors">{{ tr('Cor desejada para esta foto') }}<input v-model="targetColor" maxlength="50" :disabled="!!busy || editAttempted" :placeholder="tr('Manter a cor da referência')" /><small>{{ tr('Uma foto na cor informada, reutilizando a referência e os detalhes. O cadastro do produto não muda de cor.') }}</small></label>
             <label v-if="draft && !photoOnly" class="photo-colors">{{ t('otherColors') }}
               <input v-model="colorsText" maxlength="200" :placeholder="t('colorsPlaceholder')" :disabled="!!busy || editAttempted" />
               <small>{{ t('colorsHint') }}</small>
@@ -104,7 +105,7 @@ import { useInventoryI18n } from './i18n'
 const { tr } = useInventoryI18n()
 const instructions = ref('')
 const { t } = useI18n({ useScope: 'local', messages: productPhotoMessages })
-const props = withDefaults(defineProps<{ draft?: boolean; photoOnly?: boolean; applyHint?: string; open?: boolean; startWithHanger?: boolean; initialImage?: string; initialReferences?: string[]; initialColor?: string; existingImages?: string[] }>(), { draft: false, photoOnly: false, open: true, startWithHanger: false })
+const props = withDefaults(defineProps<{ draft?: boolean; photoOnly?: boolean; applyHint?: string; open?: boolean; startWithHanger?: boolean; initialImage?: string; initialReferences?: string[]; initialColor?: string; initialTargetColor?: string; existingImages?: string[] }>(), { draft: false, photoOnly: false, open: true, startWithHanger: false })
 const emit = defineEmits<{ (event: 'close'): void; (event: 'result', value: ProductPhotoResult): void }>()
 const fieldNames: (keyof ProductPhotoFields)[] = ['name', 'brand', 'category', 'color', 'size', 'description']
 const blank = (): ProductPhotoFields => ({ name: '', brand: '', category: '', color: '', size: '', description: '' })
@@ -115,7 +116,8 @@ const references = ref<string[]>([]), referenceInput = ref<HTMLInputElement>()
 const original = ref(''), cutout = ref(''), hanger = ref('')
 const referenceCameraInput = ref<HTMLInputElement>(), previewImage = ref(''), colorsText = ref('')
 const generatedImages = ref<GeneratedProductPhoto[]>([]), generatedIndex = ref(0)
-const colorPlan = computed(() => ['', ...(props.draft && !props.photoOnly ? additionalPhotoColors(colorsText.value, fields.color) : [])])
+const targetColor = ref(props.initialTargetColor || '')
+const colorPlan = computed(() => props.photoOnly ? [targetColor.value.trim()] : ['', ...(props.draft && !props.photoOnly ? additionalPhotoColors(colorsText.value, fields.color) : [])])
 const generationCapacity = computed(() => props.photoOnly ? 1 : Math.max(0, Math.min(4, 5 - new Set([...(props.existingImages || []), original.value].filter(Boolean)).size)))
 const planFits = computed(() => colorPlan.value.length <= generationCapacity.value && colorPlan.value.every(color => color.length <= 50))
 const selected = ref<'original' | 'cutout' | 'hanger'>('original')
@@ -240,7 +242,7 @@ async function generate() {
   try {
     for (const color of plan) {
       // One explicit paid call per color. Stop on the first uncertainty; keep completed images.
-      const result = plan.length > 1
+      const result = plan.length > 1 || !!color
         ? await generateCatalog(source, controller.signal, detailImages, brief, color)
         : await generateCatalog(source, controller.signal, detailImages, brief)
       if (!alive) return
