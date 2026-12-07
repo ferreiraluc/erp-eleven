@@ -11,12 +11,28 @@ from ...schemas.product_studio import StudioPrepare, StudioConfirm, StudioReview
 from ...services import product_studio as studio
 from ...services import product_studio_photos as photos
 from ...services import product_photo_manager as photo_manager
-from ...schemas.product_photo_manager import PhotoPlan, PhotoApply
+from ...services import product_photo_export
+from ...schemas.product_photo_manager import PhotoPlan, PhotoApply, PhotoExport
 from ...services.product_photo import image_settings, PhotoError
 from ...services import product_media_onedrive as archive
 
 router = APIRouter()
 operator = require_role(['ADMIN', 'GERENTE'])
+
+
+@router.post('/product-photos/export')
+def export_photos(request: PhotoExport, response: Response, db: Session = Depends(get_db), user=Depends(operator)):
+    response.headers['Cache-Control'] = 'private, no-store'
+    return product_photo_export.manifest(db, request, user)
+
+
+@router.get('/products/{identity}/photos/{key}/file')
+def export_photo(identity: uuid.UUID, key: str, db: Session = Depends(get_db), user=Depends(operator)):
+    raw, mime = product_photo_export.image(db, identity, key, user)
+    extension = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'}[mime]
+    return Response(raw, media_type=mime, headers={'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': f'attachment; filename="eleven-{identity}.{extension}"'})
 
 
 @router.get('/products/{identity}/photos')

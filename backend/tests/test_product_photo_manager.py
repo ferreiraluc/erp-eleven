@@ -179,3 +179,58 @@ def test_permission_applies_even_to_read_and_preview(studio_app):
         with factory() as db, pytest.raises(Exception) as exc:
             manager.view(db, uuid.UUID(a), user)
         assert exc.value.status_code == 403
+
+
+def test_bulk_removal_matches_only_selected_photos_in_gallery_and_details(studio_app):
+    factory, client, _ = studio_app
+    detail, other = picture('JPEG', (85, 85)), picture('JPEG', (95, 95))
+    a = add(factory, additional_images=[other], photo_references=[picture(), detail])
+    b = add(factory, additional_images=[other], photo_references=[detail, other])
+    c = add(factory)
+    with factory() as db:
+        db.get(Item, uuid.UUID(c)).image_data = other; db.commit()
+    data = view(client, a); payload = plan(data)
+    payload.update(mode='remove', item_ids=[a, b, c], gallery=[data['gallery'][0]], references=[studio.digest(detail)])
+    proposed = preview(client, payload).json()
+    by_id = {row['id']: row for row in proposed['items']}
+    assert by_id[a]['removed_count'] == by_id[b]['removed_count'] == 1
+    assert by_id[a]['removed_reference_count'] == 2
+    assert by_id[b]['removed_reference_count'] == 1
+    assert not by_id[c]['changed']
+    result = apply(client, payload, proposed['preview_token'])
+    assert result.status_code == 200 and set(result.json()['item_ids']) == {a, b}
+    assert apply(client, payload, proposed['preview_token']).json()['already_applied']
+    with factory() as db:
+        assert db.get(Item, uuid.UUID(a)).image_data == other
+        assert db.get(Item, uuid.UUID(a)).photo_references == []
+        assert db.get(Item, uuid.UUID(b)).photo_references == [other]
+        assert not db.get(Item, uuid.UUID(c)).photo_references_explicit
+        assert db.query(StockMovement).count() == 0
+
+
+def test_reuse_references_preserves_target_gallery_and_color_and_rejects_stale_source(studio_app):
+    factory, client, _ = studio_app
+    detail, other = picture('JPEG', (85, 85)), picture('JPEG', (95, 95))
+    a, b = add(factory, photo_references=[picture(), detail]), add(factory)
+    with factory() as db:
+        target = db.get(Item, uuid.UUID(b)); target.image_data = other; target.color = 'Preto'; db.commit()
+    payload = plan(view(client, a)); payload.update(mode='references', item_ids=[b], gallery=[])
+    proposed = preview(client, payload).json()
+    assert apply(client, payload, proposed['preview_token']).status_code == 200
+    with factory() as db:
+        target = db.get(Item, uuid.UUID(b))
+        assert target.image_data == other and target.color == 'Preto'
+        assert studio.original_photos(db, target) == [picture(), detail]
+    proposed = preview(client, payload).json()
+    with factory() as db:
+        db.get(Item, uuid.UUID(a)).photo_references = [other]; db.commit()
+    assert apply(client, payload, proposed['preview_token']).status_code == 409
+
+
+def test_removal_plan_cannot_inject_uploads_or_empty_selection(studio_app):
+    factory, client, _ = studio_app
+    payload = plan(view(client, add(factory))); payload['mode'] = 'remove'
+    payload['uploads'] = [picture()]
+    assert preview(client, payload).status_code == 422
+    payload.update(uploads=[], gallery=[], references=[])
+    assert preview(client, payload).status_code == 422

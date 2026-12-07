@@ -81,3 +81,30 @@ def test_changed_destination_aborts_whole_group_after_lock(queue):
         except HTTPException as exc:
             assert exc.detail == 'photo_manager_changed'
         assert db.get(Item, a).image_data == picture()
+
+
+def test_bulk_removal_retries_do_not_restore_or_repeat_deleted_references(queue):
+    factory, user_id, a = queue
+    b = uuid.uuid4(); detail = picture('JPEG', (85, 85))
+    with factory() as db:
+        db.get(Item, a).photo_references = [picture(), detail]
+        db.add(Item(id=b, name='Other size', sku_internal='OTHER', image_data=picture(), photo_references=[detail]))
+        db.commit()
+        user = db.get(Usuario, user_id); source = manager.view(db, a, user)
+        plan = PhotoPlan(source_id=a, source_version=source['version'], item_ids=[a, b], mode='remove',
+                         gallery=[studio.digest(picture())], references=[studio.digest(detail)])
+        token = manager.preview(db, plan, user)['preview_token']
+    barrier = Barrier(2)
+    def remove(_):
+        with factory() as db:
+            user = db.get(Usuario, user_id); barrier.wait(timeout=10)
+            return manager.apply(db, PhotoApply(**plan.model_dump(), preview_token=token, confirmed=True), user)
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(remove, range(2)))
+    assert sorted(r['already_applied'] for r in results) == [False, True]
+    with factory() as db:
+        for identity in (a, b):
+            row = db.get(Item, identity)
+            assert row.image_data is None and studio.original_photos(db, row) == []
+            assert row.photo_references_explicit
+        assert db.query(AuditEvent).filter(AuditEvent.entity == 'product_photo_manager').count() == 1

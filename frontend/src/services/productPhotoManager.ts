@@ -12,7 +12,7 @@ export interface PhotoPlan {
   source_id: string
   source_version: string
   item_ids: string[]
-  mode: 'replace' | 'add' | 'primary'
+  mode: 'replace' | 'add' | 'primary' | 'remove' | 'references'
   gallery: string[]
   references: string[]
   uploads: string[]
@@ -20,7 +20,7 @@ export interface PhotoPlan {
 export interface PhotoPreview {
   preview_token: string
   can_apply: boolean
-  items: (StudioPhotoTarget & { gallery_count: number; reference_count: number; removed_count: number; full: boolean })[]
+  items: (StudioPhotoTarget & { gallery_count: number; reference_count: number; removed_count: number; removed_reference_count: number; changed: boolean; full: boolean })[]
 }
 export const photoManager = {
   load: async (id: string, signal?: AbortSignal) => (await api.get<ManagedPhotos>(`/api/product-studio/products/${id}/photos`, { signal })).data,

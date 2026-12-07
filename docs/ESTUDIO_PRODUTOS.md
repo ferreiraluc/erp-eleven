@@ -1,7 +1,7 @@
 # Estúdio de produtos
 
 Implementado em 03/12/2026. Acesso ADMIN/GERENTE em **Estoque → menu → Estúdio de
-produtos**, ou **Selecionar → Gerar fotos**. Revendedores não podem usar a geração.
+produtos**, ou **Selecionar → Editar Fotos**. Revendedores não podem usar a geração.
 O fluxo de venda, estoque e impressoras não é modificado.
 
 ## Uso
@@ -262,3 +262,48 @@ Referências verificadas em 03/12/2026:
 A migração `i7r8s9t0u1v2` adiciona um índice da identidade de geração, estilo e
 estado. A consulta e o uso do índice foram validados em PostgreSQL isolado,
 incluindo a disputa entre dois tamanhos pelo início da mesma geração.
+
+## Edição em lote, outras cores e compartilhamento — 07/12/2026
+
+**Selecionar → Editar Fotos** substitui o nome Gerar fotos e abre diretamente o
+mesmo gerenciador. O estúdio e suas gerações continuam acessíveis ao fechar o modal.
+
+- **Excluir fotos em vários produtos** mostra a galeria e os detalhes do produto
+  aberto. Marque as imagens, confira os destinos e confirme. Remove somente cópias
+  idênticas das fotos marcadas, por hash, em até 100 selecionados; não usa semelhança
+  visual para apagar. Não toca outros arquivos, produtos não selecionados ou saldo.
+  Retirar a principal promove a próxima; um produto pode ficar sem fotos. Referências
+  excluídas não voltam automaticamente. A prévia mostra contagens separadas, mantém
+  locks/versões e recibo idempotente, e ignora destinos sem correspondência.
+- Ao trocar de produto no mesmo modal, **Usar referência anterior para outra cor**
+  permite copiar somente as referências salvas do anterior, após conferência. O
+  nome identifica a origem. Não muda a galeria ou o atributo cor. A lembrança é
+  temporária, só do modal; nenhuma imagem extra é gravada no navegador.
+- **Gerar foto com estas referências** abre o editor com a base e os detalhes,
+  incluindo **Cor desejada para esta foto**, preenchida com a cor do produto atual.
+  Gera uma única versão nessa cor após a confirmação paga existente, sem gerar de
+  novo a cor original. A foto conferida vira principal e as anteriores permanecem
+  na galeria. Precisa haver espaço no limite de cinco fotos. Cor simulada continua
+  exigindo comparação com a peça real e não muda a cor cadastrada.
+- **Compartilhar fotos** na seleção e no gerenciador permite escolher principais
+  ou galerias. Detalhes de IA ficam fora do lote. Fotos idênticas são deduplicadas,
+  produtos sem fotos são informados. O botão de cada foto baixa/compartilha só ela.
+  Prepara até 50 imagens diferentes/40 MiB por vez, sem truncar silenciosamente.
+  Uma falha cancela o preparo parcial. Todos os endpoints exigem o perfil do estúdio.
+- O backend fornece os bytes salvos, sem nova compressão. Para imagens aprovadas do
+  estúdio, busca a original de alta resolução, inclusive no arquivo OneDrive. Fotos
+  antigas comprimidas no cadastro conservam a qualidade disponível: não se recriam
+  pixels ausentes. As rotas conferem se a imagem ainda pertence ao produto, não
+  expõem URLs públicas e retornam `private, no-store`.
+- No Android/iOS, o compartilhador entrega vários arquivos JPEG/PNG/WebP num único
+  menu. O usuário escolhe WhatsApp/conversa ou outro destino e confirma o envio.
+  Não há envio automático nem garantia de que o WhatsApp preserve a qualidade sem
+  sua opção HD/documento. O cache nativo privado tem limpeza por sessão e 24 h na
+  próxima operação; não requer acesso amplo aos arquivos do aparelho.
+- Na web, o preparo termina antes do clique em Compartilhar, conservando a ativação
+  exigida pelo navegador. Sem suporte, há download individual ou ZIP sem recompressão.
+  Não instala bot de vendas nem lê conversas de clientes; o acervo do ERP permanece
+  como base para uma integração futura autorizada.
+
+Referências técnicas: [Capacitor Share](https://capacitorjs.com/docs/apis/share) e
+[Web Share](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share).

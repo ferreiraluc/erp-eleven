@@ -75,7 +75,7 @@ def assets_for(db, request):
     required = {*request.gallery, *request.references}
     if not required <= assets.keys():
         raise HTTPException(422, 'photo_manager_unknown_image')
-    if request.references and db.query(ProductStudioJob.id).filter(
+    if request.mode != 'remove' and request.references and db.query(ProductStudioJob.id).filter(
             ProductStudioJob.gallery_sha256.in_(request.references)).first():
         raise HTTPException(422, 'photo_manager_generated_reference')
     return {key: assets[key] for key in required}
@@ -87,6 +87,12 @@ def result_for(db, row, request, assets):
     if request.mode == 'replace':
         return photos, refs
     old, originals = gallery(row), studio.original_photos(db, row)
+    if request.mode == 'remove':
+        removed = {*request.gallery, *request.references}
+        return ([p for p in old if studio.digest(p) not in removed],
+                [p for p in originals if studio.digest(p) not in removed])
+    if request.mode == 'references':
+        return old, refs
     if request.mode == 'primary':
         photos = list(dict.fromkeys([*photos, *old]))
     else:
@@ -105,6 +111,8 @@ def preview(db, request, user):
         versions[str(row.id)] = version(row)
         items.append({**summary(row), 'gallery_count': len(photos), 'reference_count': len(refs),
                       'removed_count': len(set(gallery(row)) - set(photos)),
+                      'removed_reference_count': len(set(studio.original_photos(db, row)) - set(refs)),
+                      'changed': photos != gallery(row) or refs != studio.original_photos(db, row),
                       'full': len(photos) > 5 or len(refs) > 5})
     if len(items) != len(request.item_ids):
         raise HTTPException(409, 'photo_manager_changed')
@@ -150,15 +158,19 @@ def apply(db, request, user):
             raise HTTPException(409, 'photo_manager_changed')
         assets = assets_for(db, request)
         bind_actor(db, user, route='/api/product-studio/product-photos/apply', method='POST')
+        changed_ids = []
         for row in rows(db, request.item_ids):
             photos, refs = result_for(db, row, request, assets)
             if len(photos) > 5 or len(refs) > 5:
                 raise HTTPException(422, 'photo_manager_full')
+            if request.mode == 'remove' and photos == gallery(row) and refs == studio.original_photos(db, row):
+                continue  # Do not touch unrelated photos or legacy reference behavior.
             row.image_data = photos[0] if photos else None
             row.additional_images = photos[1:]
             row.photo_references, row.photo_references_explicit = refs, True
+            changed_ids.append(str(row.id))
             db.flush()  # Release dirty ORM image snapshots between products.
-        result = {'item_ids': [str(i) for i in request.item_ids], 'applied_count': len(request.item_ids), 'already_applied': False}
+        result = {'item_ids': changed_ids, 'applied_count': len(changed_ids), 'already_applied': False}
         db.add(AuditEvent(id=operation, user_id=user.id, actor_name=user.nome, action='update',
             module='inventory', entity='product_photo_manager', entity_id=str(request.source_id),
             request_id=db.info.get('audit_actor', {}).get('request_id') or data['jti'], source='web',

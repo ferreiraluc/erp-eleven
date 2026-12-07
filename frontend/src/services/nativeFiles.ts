@@ -72,30 +72,30 @@ async function pruneCache(): Promise<void> {
 
 /** Share only the file. Never pass a blob URL, page URL, body, subject or customer text. */
 export async function shareNativePdf(file: File, isCurrent: () => boolean = () => true): Promise<'opened' | 'cancelled'> {
-  return shareNativeFile(file, isCurrent, 'pdf')
+  return shareNativeFiles([file], isCurrent, 'pdf')
 }
 
 /** Studio exports use the same private, session-scoped cache as PDF exports. */
 export async function shareNativeImage(file: File, isCurrent: () => boolean = () => true): Promise<'opened' | 'cancelled'> {
-  return shareNativeFile(file, isCurrent, 'jpeg')
+  return shareNativeFiles([file], isCurrent, 'image')
 }
 
-async function shareNativeFile(file: File, isCurrent: () => boolean, kind: 'pdf' | 'jpeg'): Promise<'opened' | 'cancelled'> {
+export async function shareNativeImages(files: File[], isCurrent: () => boolean = () => true): Promise<'opened' | 'cancelled'> {
+  return shareNativeFiles(files, isCurrent, 'image')
+}
+
+async function shareNativeFiles(files: File[], isCurrent: () => boolean, kind: 'pdf' | 'image'): Promise<'opened' | 'cancelled'> {
   if (!usesNativeFiles()) throw new NativePdfError('failed')
   if (sharing) throw new NativePdfError('busy')
   const token = storedToken(), epoch = generation
   const current = () => generation === epoch && isCurrent() && token !== null && storedToken() === token && tokenIsCurrent(token)
   if (!current()) throw new NativePdfError('session')
-  if (file.type !== (kind === 'pdf' ? 'application/pdf' : 'image/jpeg') || !file.size) throw new NativePdfError('invalid')
-  if (file.size > maxBytes) throw new NativePdfError('large')
+  if (!files.length || files.length > 50 || files.some(file => !file.size || !(kind === 'pdf' ? ['application/pdf'] : ['image/jpeg', 'image/png', 'image/webp']).includes(file.type))) throw new NativePdfError('invalid')
+  if (files.some(file => file.size > maxBytes) || files.reduce((sum, file) => sum + file.size, 0) > 40 * 1024 * 1024) throw new NativePdfError('large')
   sharing = true
   let directory = ''
   let offered = false
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    if (kind === 'pdf' ? (String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-' ||
-      !String.fromCharCode(...bytes.subarray(Math.max(0, bytes.length - 1024))).includes('%%EOF'))
-      : !(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)) throw new NativePdfError('invalid')
     const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')])
     // A previous account's asynchronous cleanup must finish before the new
     // account creates its file; otherwise it could delete the new share URI.
@@ -103,13 +103,26 @@ async function shareNativeFile(file: File, isCurrent: () => boolean, kind: 'pdf'
     await pruneCache()
     if (!current()) throw new NativePdfError('session')
     directory = `${cacheRoot}/${Date.now()}-${crypto.randomUUID()}`
-    const result = await Filesystem.writeFile({
-      path: `${directory}/${kind === 'pdf' ? safePdfName(file.name) : safePdfName(file.name.replace(/\.jpe?g$/i, '')).replace(/\.pdf$/, '.jpg')}`, directory: Directory.Cache, recursive: true, data: base64(bytes),
-    })
+    const uris: string[] = []
+    for (const [index, file] of files.entries()) {
+      if (!current()) throw new NativePdfError('session')
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const starts = (value: string, offset = 0) => String.fromCharCode(...bytes.subarray(offset, offset + value.length)) === value
+      const valid = kind === 'pdf' ? starts('%PDF-') && String.fromCharCode(...bytes.subarray(Math.max(0, bytes.length - 1024))).includes('%%EOF')
+        : file.type === 'image/jpeg' ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+        : file.type === 'image/png' ? bytes[0] === 137 && starts('PNG\r\n\x1a\n', 1)
+        : starts('RIFF') && starts('WEBP', 8)
+      if (!valid) throw new NativePdfError('invalid')
+      const extension = file.type === 'image/png' ? '.png' : file.type === 'image/webp' ? '.webp' : '.jpg'
+      const name = kind === 'pdf' ? safePdfName(file.name) : safePdfName(file.name.replace(/\.(jpe?g|png|webp)$/i, '')).replace(/\.pdf$/, extension)
+      const result = await Filesystem.writeFile({ path: `${directory}/${files.length > 1 ? `${index + 1}-` : ''}${name}`,
+        directory: Directory.Cache, recursive: true, data: base64(bytes) })
+      uris.push(result.uri)
+    }
     if (!current()) throw new NativePdfError('session')
     // Keep the private copy briefly after the share sheet returns. Some recipient
     // apps read asynchronously; deleting immediately would hand them a dead URI.
-    await Share.share({ files: [result.uri] })
+    await Share.share({ files: uris })
     offered = true
     return 'opened'
   } catch (error) {

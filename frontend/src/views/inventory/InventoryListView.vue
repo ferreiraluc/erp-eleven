@@ -491,6 +491,7 @@
       @saved="onBulkTransferSaved"
       @close="showBulkTransfer = false"
     />
+    <ProductPhotoShare v-if="photoShareIds.length" :item-ids="photoShareIds" @close="photoShareIds = []" />
     <InventoryCountListModal v-if="showCountList && !readOnly" :item-ids="countListSelection" @close="showCountList = false" />
 
     <GroupingSuggestionModal
@@ -529,7 +530,8 @@
             <span class="sel-label-full">{{ tr('Transferir') }}</span>
             <span class="sel-label-short">{{ tr('Transf.') }}</span>
           </button>
-          <button v-if="readOnly || ['ADMIN','GERENTE'].includes(auth.userRole)" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly" @click="!readOnly && $router.push({ path: '/inventory/studio', state: { studioItemIds: [...selectedIds] } })">{{ tr('Gerar fotos') }}</button>
+          <button v-if="readOnly || ['ADMIN','GERENTE'].includes(auth.userRole)" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly || selectedIds.length > 100" :title="tr('Selecione até 100 produtos por operação de fotos.')" @click="!readOnly && $router.push({ path: '/inventory/studio', state: { studioItemIds: [...selectedIds], editPhotos: true } })">{{ tr('Editar Fotos') }}</button>
+          <button v-if="!readOnly && ['ADMIN','GERENTE'].includes(auth.userRole)" type="button" class="sel-btn erp-button erp-button--secondary erp-button--sm" @click="photoShareIds = [...selectedIds]">{{ tr('Compartilhar fotos') }}</button>
           <button v-if="auth.isOwner" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && openBulkDelete()" class="sel-btn sel-btn-delete erp-button erp-button--danger erp-button--sm">{{ tr('Excluir') }}</button>
           <button @click="selectAll" class="sel-btn erp-button erp-button--secondary erp-button--sm">
             <span class="sel-label-full">{{ tr('Sel. todos') }}</span>
@@ -588,6 +590,7 @@ import { useInventoryGradeLinks } from '@/composables/useInventoryGradeLinks'
 import { inventoryGroupName } from '@/services/inventoryGroupNames'
 import BulkEditModal from '@/components/inventory/BulkEditModal.vue'
 import BulkTransferModal from '@/components/inventory/BulkTransferModal.vue'
+import ProductPhotoShare from '@/components/inventory/ProductPhotoShare.vue'
 import InventoryCountListModal from '@/components/inventory/InventoryCountListModal.vue'
 import GroupingSuggestionModal from '@/components/inventory/GroupingSuggestionModal.vue'
 import InventoryGradesModal from '@/components/inventory/InventoryGradesModal.vue'
@@ -740,13 +743,14 @@ const editingGroupKey = ref<string | null>(null)
 const editingGroupName = ref('')
 const showBulkEdit = ref(false)
 const showBulkTransfer = ref(false)
+const photoShareIds = ref<string[]>([])
 const showCountList = ref(false)
 const countListSelection = ref<string[]>([])
 const filterLocation = ref(inventoryStore.filters.location_stock || '')
 const isDragSelecting = ref(false)
 const showSuggestionModal = ref(false)
 const suggestionModalItems = ref<InventoryItem[]>([])
-const selectionDialogOpen = computed(() =>
+const selectionDialogOpen = computed(() => photoShareIds.value.length > 0 ||
   showReceiving.value || showDiagnostics.value || showScanner.value || showDeletedHistory.value ||
   showItemForm.value || showMovementModal.value || showImport.value || showBulkEdit.value ||
   showGradesWorkspace.value || showBulkTransfer.value || showCountList.value || showBulkDelete.value || showSuggestionModal.value ||
