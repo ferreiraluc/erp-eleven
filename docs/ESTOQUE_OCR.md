@@ -24,6 +24,11 @@ na loja**. Entradas no depósito e alterações cadastrais não promovem a prior
 A busca prioriza os grupos com correspondência exata, sem espalhar suas variantes.
 Ordenação, agregados e paginação são feitos em SQL com metadados; fotos e o catálogo
 completo não são baixados para o navegador. Seleção entre páginas é preservada.
+No PostgreSQL, as etapas de normalização do modelo são materializadas apenas com
+metadados. Isso impede que o otimizador multiplique as expressões de tamanho/cor
+nos agrupamentos e esgote a memória ao consultar a reposição. A regressão é coberta
+por limite do plano expandido e paginação em base isolada com 50 mil produtos;
+nenhum saldo, histórico ou vínculo de grade é alterado por essa consulta.
 
 A data considera saídas, transferências da loja e ajustes que efetivamente zeraram
 seu saldo. Os saldos antes/depois do movimento representam o total, por isso não

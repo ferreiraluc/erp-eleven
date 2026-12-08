@@ -21,23 +21,28 @@ def picking_order(db, query, history, search):
         history.c.last_store_exit_at.label('last_exit'),
         case((history.c.item_id.isnot(None), 1), else_=0).label('has_history'),
         (search.rank if search else literal(0)).label('rank'),
-    ).cte('replenishment_candidates')
+    ).cte('replenishment_candidates').prefix_with('MATERIALIZED', dialect='postgresql')
     # Strip only whole suffixes confirmed by structured fields, in either order.
-    # Separate CTEs keep repeated expressions bounded and work in SQLite/Postgres.
+    # PostgreSQL inlines single-use CTEs by default. Each suffix refers to the
+    # previous model repeatedly, expanding exponentially through sort/window keys.
+    # Fence these metadata-only stages to bound planning memory and evaluate each
+    # transformation once per candidate. SQLite keeps its existing CTE syntax.
     for index, field in enumerate(('size', 'color', 'size', 'color')):
         name, suffix = base.c.model, literal(' ') + base.c[field]
         length = func.length(name) - func.length(suffix)
         stem = case((and_(base.c[field] != '', length > 0,
                           func.substr(name, length + 1) == suffix),
                      func.rtrim(func.substr(name, 1, length))), else_=name)
-        base = select(*(stem.label('model') if c.key == 'model' else c for c in base.c)).cte(f'replenishment_stem_{index}')
+        base = select(*(stem.label('model') if c.key == 'model' else c for c in base.c)).cte(
+            f'replenishment_stem_{index}').prefix_with('MATERIALIZED', dialect='postgresql')
     # Legacy letter sizes are safe to remove; model numbers are never stripped.
     name = base.c.model
     legacy = case(*[(and_(base.c.size == '', func.length(name) > len(size) + 1,
                          func.substr(name, func.length(name) - len(size)) == ' ' + size.lower()),
                     func.rtrim(func.substr(name, 1, func.length(name) - len(size) - 1)))
                    for size in sorted(LEGACY_NAME_SIZES)], else_=name)
-    base = select(*(legacy.label('model') if c.key == 'model' else c for c in base.c)).cte('replenishment_models')
+    base = select(*(legacy.label('model') if c.key == 'model' else c for c in base.c)).cte(
+        'replenishment_models').prefix_with('MATERIALIZED', dialect='postgresql')
     family = [base.c.brand, base.c.model, base.c.category, base.c.unit]
     ranked = select(*base.c,
         func.min(base.c.rank).over(partition_by=base.c.brand).label('brand_rank'),
