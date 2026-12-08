@@ -404,3 +404,73 @@ def test_picking_model_keeps_different_codes_separate_and_color_suffixes_togethe
     assert [r['id'] for r in rows] == ids
     assert rows[0]['replenishment_group'] == rows[1]['replenishment_group']
     assert rows[1]['replenishment_group'] != rows[2]['replenishment_group']
+
+
+def test_postgres_picking_plan_does_not_expand_nested_model_expressions(replenishment_pg, record_property):
+    """Small fixtures can pass even when the planner duplicates megabytes of CASEs."""
+    import json
+    from sqlalchemy import text
+    from app.services import inventory_replenishment as service
+    from app.services.replenishment_order import picking_order
+
+    factory, *_ = replenishment_pg
+    with factory() as db:
+        row = product(db, 'Camiseta 123 Azul M')
+        row.brand, row.color, row.size = 'Boss', 'Azul', 'M'
+        db.flush()
+        candidates = service.labels.items_query(db).filter(
+            Item.stock_loja == 0, Item.available_deposito > 0)
+        route, order = picking_order(db, candidates, service.store_history(db, candidates), None)
+        statement = db.query(Item.id).join(route, route.c.id == Item.id).order_by(*order).limit(40).statement
+        compiled = statement.compile(db.get_bind(), compile_kwargs={'literal_binds': True})
+        plan = db.execute(text('EXPLAIN (VERBOSE, FORMAT JSON) ' + str(compiled))).scalar_one()
+        # A semantic bound on the expanded execution plan, not a wall-clock race.
+        # Previously each suffix CASE was copied through every grouping/sort key.
+        plan_bytes = len(json.dumps(plan))
+        record_property('plan_bytes', plan_bytes)
+        assert plan_bytes < 100_000
+
+
+def test_postgres_large_replenishment_catalog_stays_paged_and_grouped(replenishment_pg, record_property):
+    from time import monotonic
+    from sqlalchemy import insert, text
+    from app.services.inventory_replenishment import list_items
+
+    factory, *_ = replenishment_pg
+    count = 50_000
+    with factory() as db:
+        db.execute(update(Item).values(is_active=False))
+        # Deterministic codes avoid random uniqueness collisions in a large fixture.
+        codes = str.maketrans('01234567', '23456789')
+        for start in range(0, count, 1000):
+            db.execute(insert(Item), [dict(
+                id=uuid.UUID(int=i + 1), sku_internal=f'synthetic-{i}',
+                inventory_code='INV-' + f'{i:06o}'.translate(codes),
+                name=f'Camiseta {i // 10:05} Azul {i % 10 + 30}',
+                brand=f'Marca {i // 10_000:02}', category='Camisetas',
+                color='Azul', size=str(i % 10 + 30), unit='un',
+                stock_loja=0, stock_deposito=5, current_stock=5,
+                reserved_loja=0, reserved_deposito=0,
+            ) for i in range(start, start + 1000)])
+            db.execute(insert(StockMovement), [dict(
+                item_id=uuid.UUID(int=i + 1), movement_type=MovementType.exit,
+                quantity=1, quantity_before=6, quantity_after=5,
+                location_from='loja', created_at=BASE + timedelta(seconds=i),
+            ) for i in range(start, start + 1000)])
+        db.commit()
+        db.execute(text('ANALYZE inventory_items'))
+        db.execute(text('ANALYZE stock_movements'))
+        # Leaves ample CI margin while preventing a return to the 30-second UI timeout.
+        db.execute(text("SET LOCAL statement_timeout = '10s'"))
+        started = monotonic()
+        first = list_items(db)
+        record_property('first_page_ms', round((monotonic() - started) * 1000))
+        second, last = list_items(db, page=2), list_items(db, page=count // 40)
+        assert first['total'] == second['total'] == last['total'] == count
+        assert len(first['items']) == len(second['items']) == len(last['items']) == 40
+        assert first['items'][0]['id'] == uuid.UUID(int=10_000)
+        assert first['items'][0]['replenishment_group'] == ['marca 00', 'camiseta 00999', 'camisetas', 'un']
+        assert last['items'][-1]['id'] == uuid.UUID(int=40_001)
+        assert not ({row['id'] for row in first['items']} & {row['id'] for row in second['items']})
+        assert all(row['stock_loja'] == 0 and row['stock_deposito'] == 5
+                   for page in (first, second, last) for row in page['items'])
