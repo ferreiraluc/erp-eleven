@@ -22,8 +22,8 @@ class PhotoPlan(BaseModel):
         self.item_ids = list(dict.fromkeys(self.item_ids))
         if len(set(self.gallery)) != len(self.gallery) or len(set(self.references)) != len(self.references):
             raise ValueError('Não repita fotos na mesma galeria ou nas referências.')
-        if self.mode in ('add', 'primary') and (len(self.gallery) != 1 or not set(self.references) <= set(self.gallery)):
-            raise ValueError('Escolha uma foto para adicionar ou definir como principal.')
+        if self.mode in ('add', 'primary') and (not self.gallery or not set(self.references) <= set(self.gallery)):
+            raise ValueError('Escolha de uma a cinco fotos e use apenas referências dessas fotos.')
         if self.mode == 'remove' and (not self.gallery and not self.references or self.uploads):
             raise ValueError('Escolha fotos existentes para remover.')
         if self.mode == 'references' and (self.gallery or not self.references or self.uploads):

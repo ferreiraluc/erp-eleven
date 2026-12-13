@@ -1,7 +1,7 @@
 # Estúdio de produtos
 
 Implementado em 03/12/2026. Acesso ADMIN/GERENTE em **Estoque → menu → Estúdio de
-produtos**, ou **Selecionar → Editar Fotos**. Revendedores não podem usar a geração.
+produtos**, ou **Selecionar → Editar Fotos → Abrir Estúdio**. Revendedores não podem usar a geração.
 O fluxo de venda, estoque e impressoras não é modificado.
 
 ## Uso
@@ -12,7 +12,8 @@ O fluxo de venda, estoque e impressoras não é modificado.
    cabide sobre parede neutra com molduras. Calçados/acessórios usam apresentação
    de objeto compatível em vez de forçar um manequim.
 3. **Gerenciar fotos dos produtos** abre um único modal para os selecionados.
-   Escolha o produto, amplie suas fotos, exclua, envie pela galeria/câmera, substitua
+   Com vários produtos, o modal começa em **Todos**. Em **Por produto**,
+   escolha o produto, amplie suas fotos, exclua, envie pela galeria/câmera, substitua
    uma imagem ou defina a principal. A galeria tem até cinco fotos. **Editar foto**
    mantém o editor de fundo/cabide existente. Salve o produto antes de mudar para
    outro; o modal avisa se houver alterações pendentes.
@@ -21,10 +22,9 @@ O fluxo de venda, estoque e impressoras não é modificado.
    Excluir uma foto da galeria também a retira das referências; excluir todas as
    referências bloqueia a próxima geração, sem voltar silenciosamente à principal.
    Fotos aprovadas no estúdio continuam fora das referências originais automáticas.
-   **Aplicar aos outros produtos selecionados** copia a foto como principal/adicional
-   ou substitui toda a galeria e referências. O padrão limita à mesma cor, reconhecendo
-   sinônimos; é possível escolher todos os demais selecionados. Confira a lista antes
-   de confirmar. Limites ou conflitos abortam a operação inteira, sem cópia parcial.
+   **Por produto → Substituir galeria e referências** copia a galeria inteira
+   sobre os outros produtos da mesma cor ou sobre todos os demais selecionados.
+   Confira os destinos e as remoções antes de confirmar essa substituição.
 4. Confira a prévia de produtos, estilos, referências e reserva. Preparar **não cobra**.
    Marque a confirmação e inicie. É possível fechar a tela: a fila continua no servidor.
 5. Em **Revisar**, compare as referências com o resultado. A aprovação exige conferir
@@ -263,10 +263,25 @@ A migração `i7r8s9t0u1v2` adiciona um índice da identidade de geração, esti
 estado. A consulta e o uso do índice foram validados em PostgreSQL isolado,
 incluindo a disputa entre dois tamanhos pelo início da mesma geração.
 
-## Edição em lote, outras cores e compartilhamento — 07/12/2026
+## Edição em lote, outras cores e compartilhamento — 13/12/2026
 
-**Selecionar → Editar Fotos** substitui o nome Gerar fotos e abre diretamente o
-mesmo gerenciador. O estúdio e suas gerações continuam acessíveis ao fechar o modal.
+**Estoque → Selecionar → Editar Fotos** abre o gerenciador sobre a lista e
+mantém a seleção ao fechar. **Abrir Estúdio** leva a seleção para as gerações.
+Com um produto, a edição é individual. Com dois a cem, **Todos** inclui
+o primeiro produto, as outras cores e itens selecionados fora da página.
+Se algum cadastro não carregar, a edição não começa com uma seleção incompleta.
+
+- Use **Adicionar fotos** ou **Câmera**. A primeira imagem nova fica marcada
+  como principal. Use a estrela para escolher outra ou **Manter principais atuais**
+  para só acrescentar fotos. Em **Reutilizar fotos de**, escolha uma foto já
+  cadastrada como principal ou adicional. Só as fotos escolhidas serão compartilhadas.
+- **Salvar em N produtos** valida e grava o lote em um clique. A prévia assinada
+  ocorre em segundo plano. Fotos idênticas não se repetem. Cada produto mantém
+  as fotos anteriores e os detalhes da IA. Novas referências originais preenchem
+  apenas vagas livres. Se uma galeria passar de cinco fotos, o modal aponta
+  os itens sem espaço e nenhuma alteração é gravada. Conflitos de versão também
+  cancelam o lote. **Mesma cor** restringe a seleção à cor do produto aberto
+  quando há um subconjunto equivalente, inclusive sinônimos.
 
 - **Excluir fotos em vários produtos** mostra a galeria e os detalhes do produto
   aberto. Marque as imagens, confira os destinos e confirme. Remove somente cópias

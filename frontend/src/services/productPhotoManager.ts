@@ -34,9 +34,20 @@ export async function photoKey(image: string): Promise<string> {
 export function removePhoto(photos: ManagedPhotos, key: string): ManagedPhotos {
   return { ...photos, gallery: photos.gallery.filter(p => p !== key), references: photos.references.filter(p => p !== key) }
 }
-export function planFor(photos: ManagedPhotos, original: ManagedPhotos, ids = [photos.id], mode: PhotoPlan['mode'] = 'replace', key?: string): PhotoPlan {
-  const gallery = mode === 'replace' ? [...photos.gallery] : [key!]
-  const references = mode === 'replace' ? [...photos.references] : photos.references.filter(p => p === key)
-  return { source_id: photos.id, source_version: original.version, item_ids: [...ids], mode, gallery, references,
+export function planFor(photos: ManagedPhotos, original: ManagedPhotos, ids = [photos.id]): PhotoPlan {
+  const gallery = [...photos.gallery], references = [...photos.references]
+  return { source_id: photos.id, source_version: original.version, item_ids: [...ids], mode: 'replace', gallery, references,
     uploads: [...new Set([...gallery, ...references])].filter(k => !original.assets[k]).map(k => photos.assets[k]) }
+}
+
+export function sharedPlan(photos: ManagedPhotos, original: ManagedPhotos, ids: string[], keys: string[], main: string): PhotoPlan {
+  const gallery = main ? [main, ...keys.filter(key => key !== main)] : [...keys]
+  const uploads = gallery.filter(key => !original.assets[key])
+  return {
+    source_id: original.id, source_version: original.version, item_ids: [...ids],
+    mode: main ? 'primary' : 'add', gallery,
+    references: gallery.filter(key => !photos.generated?.includes(key) &&
+      (uploads.includes(key) || original.references.includes(key))),
+    uploads: uploads.map(key => photos.assets[key]),
+  }
 }

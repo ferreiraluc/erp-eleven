@@ -1762,7 +1762,7 @@ com subcategorias. A cópia não autoriza saldo, reservas ou movimentações.
 
 ## Ações e grades unificadas — 03/12/2026
 
-A barra de seleção usa **Editar**, **Transferir** e **Gerar fotos**, entre as outras
+A barra de seleção usa **Editar**, **Transferir** e **Editar Fotos**, entre as outras
 ações existentes. Os atalhos Grades/Grade IA saíram dessa barra. **Mais ações →
 Editar grades** concentra a busca das grades, suas peças, sugestões e organização
 manual ou por IA. Pode abrir sem seleção, ou com produtos selecionados, incluindo
@@ -1770,6 +1770,11 @@ os que ficaram fora da lista: estes são consultados individualmente, sem omitir
 IDs. Máximo de 100 para abrir a central; reorganização conjunta/IA usa de 2 a 24
 por confirmação. Uma peça pode usar **Editar vínculo do produto**; membros de uma
 mesma família oferecem **Abrir grade selecionada**.
+
+**Editar Fotos** abre o modal diretamente sobre o estoque. Para vários itens,
+**Todos** já vem ativo. Adicionar uma foto e tocar em **Salvar em N produtos**
+define a principal em toda a seleção e preserva as fotos antigas. Para exceções,
+use **Por produto**. Veja [edição em lote e limites](ESTUDIO_PRODUTOS.md).
 
 A organização manual aceita nova grade ou destino existente, apresenta os membros
 movidos e restantes, alerta sobre conflitos e exige confirmação. Usa a mesma

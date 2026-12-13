@@ -491,6 +491,9 @@
       @saved="onBulkTransferSaved"
       @close="showBulkTransfer = false"
     />
+    <ProductPhotoManager v-if="photoSelection.length && canEditPhotos" :items="photoSelection" show-studio
+      @close="photoSelection = []" @saved="refreshVisibleInventory"
+      @studio="$router.push({ path: '/inventory/studio', state: { studioItemIds: photoSelection.map(i => i.id) } })" />
     <ProductPhotoShare v-if="photoShareIds.length" :item-ids="photoShareIds" @close="photoShareIds = []" />
     <InventoryCountListModal v-if="showCountList && !readOnly" :item-ids="countListSelection" @close="showCountList = false" />
 
@@ -530,7 +533,7 @@
             <span class="sel-label-full">{{ tr('Transferir') }}</span>
             <span class="sel-label-short">{{ tr('Transf.') }}</span>
           </button>
-          <button v-if="readOnly || ['ADMIN','GERENTE'].includes(auth.userRole)" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="readOnly || selectedIds.length > 100" :title="tr('Selecione até 100 produtos por operação de fotos.')" @click="!readOnly && $router.push({ path: '/inventory/studio', state: { studioItemIds: [...selectedIds], editPhotos: true } })">{{ tr('Editar Fotos') }}</button>
+          <button v-if="readOnly || canEditPhotos" type="button" class="sel-btn erp-button erp-button--secondary erp-button--sm" :disabled="!canEditPhotos || selectedIds.length > 100 || openingPhotos" :title="tr('Selecione até 100 produtos por operação de fotos.')" @click="openPhotos">{{ tr(openingPhotos ? 'Carregando fotos...' : 'Editar Fotos') }}</button>
           <button v-if="!readOnly && ['ADMIN','GERENTE'].includes(auth.userRole)" type="button" class="sel-btn erp-button erp-button--secondary erp-button--sm" @click="photoShareIds = [...selectedIds]">{{ tr('Compartilhar fotos') }}</button>
           <button v-if="auth.isOwner" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="!readOnly && openBulkDelete()" class="sel-btn sel-btn-delete erp-button erp-button--danger erp-button--sm">{{ tr('Excluir') }}</button>
           <button @click="selectAll" class="sel-btn erp-button erp-button--secondary erp-button--sm">
@@ -591,6 +594,7 @@ import { inventoryGroupName } from '@/services/inventoryGroupNames'
 import BulkEditModal from '@/components/inventory/BulkEditModal.vue'
 import BulkTransferModal from '@/components/inventory/BulkTransferModal.vue'
 import ProductPhotoShare from '@/components/inventory/ProductPhotoShare.vue'
+import ProductPhotoManager from '@/components/inventory/ProductPhotoManager.vue'
 import InventoryCountListModal from '@/components/inventory/InventoryCountListModal.vue'
 import GroupingSuggestionModal from '@/components/inventory/GroupingSuggestionModal.vue'
 import InventoryGradesModal from '@/components/inventory/InventoryGradesModal.vue'
@@ -639,21 +643,44 @@ const readOnly = computed(() => !!auth.isReseller)
 const READ_ONLY_MESSAGE = 'Acesso de consulta: alterações, impressões e histórico não estão disponíveis.'
 const showGradesWorkspace = ref(false), workspaceItems = ref<InventoryItem[]>([])
 const openingGrades = ref(false)
+const canEditPhotos = computed(() => !readOnly.value && ['ADMIN', 'GERENTE'].includes(auth.userRole))
+const photoSelection = ref<InventoryItem[]>([])
+const openingPhotos = ref(false)
+watch(canEditPhotos, allowed => { if (!allowed) photoSelection.value = [] })
+async function withSelectedProducts(ids: string[], open: (items: InventoryItem[]) => void) {
+  const available = new Map(itemsInCurrentList.value)
+  const missing = ids.filter(id => !available.has(id))
+  for (let offset = 0; offset < missing.length; offset += 4) {
+    const loaded = await Promise.all(missing.slice(offset, offset + 4).map(id => inventoryAPI.getItemForSale(id)))
+    loaded.forEach(item => available.set(item.id, item))
+  }
+  if (ids.some(id => !available.has(id))) throw new Error('missing_selection')
+  open(ids.map(id => available.get(id)!))
+}
+async function openPhotos() {
+  if (!canEditPhotos.value || openingPhotos.value || !selectedIds.value.length || selectedIds.value.length > 100) return
+  const ids = [...selectedIds.value]
+  openingPhotos.value = true
+  try {
+    await withSelectedProducts(ids, items => {
+      if (canEditPhotos.value && ids.length === selectedIds.value.length && ids.every((id, i) => id === selectedIds.value[i])) {
+        photoSelection.value = items
+      }
+    })
+  } catch { showToast('Não foi possível carregar os produtos selecionados. Tente novamente.', 'error') }
+  finally { openingPhotos.value = false }
+}
 async function openGradesWorkspace() {
   if (!canManageGrades.value || openingGrades.value) return
   const ids = [...selectedIds.value]
   if (ids.length > 100) { showToast('Selecione até 100 produtos para abrir a central de grades.', 'warning'); return }
   openingGrades.value = true
   try {
-    const available = new Map(itemsInCurrentList.value)
-    const missing = ids.filter(id => !available.has(id))
-    for (let offset = 0; offset < missing.length; offset += 4) {
-      const loaded = await Promise.all(missing.slice(offset, offset + 4).map(id => inventoryAPI.getItemForSale(id)))
-      loaded.forEach(item => available.set(item.id, item))
-    }
-    if (!canManageGrades.value) return
-    workspaceItems.value = ids.map(id => available.get(id)!)
-    showGradesWorkspace.value = true
+    await withSelectedProducts(ids, items => {
+      if (!canManageGrades.value) return
+      workspaceItems.value = items
+      showGradesWorkspace.value = true
+    })
   } catch { showToast('Não foi possível carregar os produtos selecionados. Tente novamente.', 'error') }
   finally { openingGrades.value = false }
 }
@@ -750,7 +777,7 @@ const filterLocation = ref(inventoryStore.filters.location_stock || '')
 const isDragSelecting = ref(false)
 const showSuggestionModal = ref(false)
 const suggestionModalItems = ref<InventoryItem[]>([])
-const selectionDialogOpen = computed(() => photoShareIds.value.length > 0 ||
+const selectionDialogOpen = computed(() => photoShareIds.value.length > 0 || photoSelection.value.length > 0 ||
   showReceiving.value || showDiagnostics.value || showScanner.value || showDeletedHistory.value ||
   showItemForm.value || showMovementModal.value || showImport.value || showBulkEdit.value ||
   showGradesWorkspace.value || showBulkTransfer.value || showCountList.value || showBulkDelete.value || showSuggestionModal.value ||

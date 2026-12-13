@@ -842,7 +842,7 @@ onMounted(async () => {
     }
   }
   if (!disposed) {
-    if (window.history.state?.editPhotos && selected.value.size) await managePhotos()
+    if (window.history.state?.editPhotos && selected.value.size && selected.value.size === ids.length) await managePhotos()
     await Promise.all([refresh(), searchProducts()])
     schedulePoll()
   }

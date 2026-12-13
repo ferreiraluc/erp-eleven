@@ -1,13 +1,18 @@
 <template>
   <Teleport to="body">
     <div class="photo-manager-backdrop erp-dialog-backdrop" @click.self="navigate('close')">
-      <section v-erp-dialog class="erp-dialog erp-dialog--xl photo-manager" role="dialog" aria-modal="true" :aria-label="tr('Editar Fotos')" :aria-busy="busy">
+      <section v-erp-dialog class="erp-dialog erp-dialog--xl photo-manager" :class="{ 'is-shared': shared }" role="dialog" aria-modal="true" :aria-label="tr('Editar Fotos')" :aria-busy="busy">
         <header class="erp-dialog__header">
           <div><h2>{{ tr('Editar Fotos') }}</h2><small>{{ items.length }} {{ tr('itens selecionados') }}</small></div>
           <button type="button" data-dialog-close class="erp-button erp-button--ghost erp-button--icon" :disabled="busy || !!editor || !!attempt" :aria-label="tr('Fechar')" @click="navigate('close')">×</button>
         </header>
-        <div class="erp-dialog__body manager-body">
-          <aside class="manager-products">
+        <div v-if="items.length > 1" class="manager-modes">
+          <button type="button" :aria-pressed="mode === 'all'" :disabled="locked" @click="switchMode('all')">{{ tr('Todos') }} ({{ items.length }})</button>
+          <button v-if="mode === 'same' || (sameItems.length > 1 && sameItems.length < items.length)" type="button" :aria-pressed="mode === 'same'" :disabled="locked" @click="switchMode('same')">{{ tr('Mesma cor') }} ({{ sameItems.length }})</button>
+          <button type="button" :aria-pressed="!shared" :disabled="locked" @click="switchMode('single')">{{ tr('Por produto') }}</button>
+        </div>
+        <div ref="body" class="erp-dialog__body manager-body">
+          <aside v-if="!shared" class="manager-products">
             <label>{{ tr('Produto para editar') }}<ErpDropdown :model-value="activeId" :options="productOptions" :label="tr('Produto para editar')" :disabled="locked" @update:model-value="navigate(String($event))" /></label>
             <p>{{ tr('As fotos são carregadas ao abrir cada produto.') }}</p>
             <button class="erp-button erp-button--secondary erp-button--sm" :disabled="locked || dirty" @click="sharePhoto = undefined; sharingPhotos = true">{{ tr('Compartilhar fotos dos selecionados') }}</button>
@@ -16,15 +21,20 @@
           </aside>
           <main class="manager-workspace">
             <div v-if="pendingNavigation" class="manager-warning" role="alert">
-              <p>{{ tr('Há fotos alteradas neste produto. Salve ou descarte antes de continuar.') }}</p>
+              <p>{{ tr(shared ? 'Há fotos na seleção. Salve ou descarte antes de continuar.' : 'Há fotos alteradas neste produto. Salve ou descarte antes de continuar.') }}</p>
               <div class="manager-actions"><button class="erp-button erp-button--primary" :disabled="locked" @click="save">{{ tr('Salvar e continuar') }}</button><button class="erp-button erp-button--secondary" :disabled="locked" @click="discardAndContinue">{{ tr('Descartar alterações') }}</button><button class="erp-button erp-button--ghost" @click="pendingNavigation = ''">{{ tr('Continuar editando') }}</button></div>
             </div>
-            <p v-if="error" class="manager-error" role="alert">{{ tr(error) }}</p>
-            <div v-if="attempt" class="manager-warning"><p>{{ tr('A resposta do salvamento não foi confirmada. Confira o resultado repetindo a mesma solicitação com segurança.') }}</p><button class="erp-button erp-button--primary" :disabled="busy" @click="commitAttempt">{{ tr('Conferir salvamento') }}</button></div>
+            <p v-if="error" class="manager-error" role="alert">{{ tr(error) }} {{ fullProducts }}</p>
+            <div v-if="attempt && !busy" class="manager-warning"><p>{{ tr('A resposta do salvamento não foi confirmada. Confira o resultado repetindo a mesma solicitação com segurança.') }}</p><button class="erp-button erp-button--primary" :disabled="busy" @click="commitAttempt">{{ tr('Conferir salvamento') }}</button></div>
             <p v-if="notice" class="manager-notice" role="status">{{ notice }}</p>
             <p v-if="loading" role="status">{{ tr('Carregando fotos...') }}</p>
             <button v-if="!draft && !loading" class="erp-button erp-button--secondary" :disabled="busy" @click="load(activeId)">{{ tr('Tentar novamente') }}</button>
             <template v-if="draft">
+              <SharedPhotoGallery v-if="shared" :source="draft" :products="productOptions" :staged="stagedKeys"
+                :main="mainKey" :previews="previews" :locked="locked" @choose="choose($event, 'shared')"
+                @primary="setSharedMain" @add="stageExisting" @remove="unstage" @edit="openEditor"
+                @zoom="zoom = $event" @navigate="navigate" />
+              <template v-else>
               <div class="manager-heading"><div><h3>{{ draft.name }}</h3><p>{{ draft.color }} · {{ draft.size }} · {{ draft.inventory_code }}</p></div><span>{{ draft.gallery.length }}/5 {{ tr('fotos') }}</span></div>
               <p class="manager-hint">{{ tr('A principal aparece no estoque. Marque as fotos que a IA deve usar; excluir também remove a referência da geração.') }}</p>
               <div class="manager-gallery">
@@ -67,7 +77,17 @@
                 <p v-if="!draft.references.length" class="manager-warning">{{ tr('Sem referências: a geração ficará bloqueada para este produto até escolher uma foto.') }}</p>
                 <div class="manager-actions"><button class="erp-button erp-button--secondary erp-button--sm" :disabled="locked || draft.references.length >= 5" @click="choose('photos', 'reference')">{{ tr('Adicionar detalhes') }}</button><button class="erp-button erp-button--secondary erp-button--sm" :disabled="locked || draft.references.length >= 5" @click="choose('camera', 'reference')">{{ tr('Fotografar detalhe') }}</button></div>
               </section>
-              <details v-if="items.length > 1" class="manager-copy manager-bulk-delete">
+              <details v-if="items.length > 1" class="manager-copy">
+                <summary>{{ tr('Substituir galeria e referências') }}</summary>
+                <p>{{ tr('Substitui todas as fotos e referências dos destinos pela galeria deste produto.') }}</p>
+                <p v-if="dirty">{{ tr('Salve este produto antes de copiar suas fotos.') }}</p>
+                <div class="manager-copy-controls">
+                  <label>{{ tr('Aplicar a') }}<ErpDropdown v-model="scope" :options="scopeOptions" :label="tr('Aplicar a')" :disabled="locked || dirty" /></label>
+                  <button class="erp-button erp-button--secondary" :disabled="locked || dirty || !targets.length" @click="previewCopy">{{ tr('Conferir substituição') }} · {{ targets.length }}</button>
+                </div>
+              </details>
+              </template>
+              <details v-if="items.length > 1 && mode !== 'same'" class="manager-copy manager-bulk-delete">
                 <summary>{{ tr('Excluir fotos em vários produtos') }}</summary>
                 <p>{{ tr('Marque as fotos deste produto para remover as mesmas imagens da galeria e dos detalhes em todos os selecionados. Outras fotos serão preservadas.') }}</p>
                 <p v-if="dirty">{{ tr('Salve as alterações antes de compartilhar ou editar em lote.') }}</p>
@@ -77,35 +97,25 @@
                 <button class="erp-button erp-button--danger erp-button--sm" :disabled="locked || dirty || !removeKeys.length" @click="previewRemoval">{{ tr('Conferir exclusão em lote') }}</button>
               </details>
               <section v-if="batchPreview" class="manager-copy-preview manager-warning" ref="batchPanel">
-                <h3>{{ tr(batchPlan?.mode === 'remove' ? 'Conferir exclusão em lote' : 'Conferir referências') }}</h3>
+                <h3>{{ tr(batchPlan?.mode === 'remove' ? 'Conferir exclusão em lote' : batchPlan?.mode === 'replace' ? 'Conferir substituição' : 'Conferir referências') }}</h3>
                 <p v-if="batchPlan?.mode === 'remove'">{{ tr('A exclusão só acontece ao confirmar. Se a principal for removida, a próxima foto passa a ser principal.') }}</p>
+                <p v-else-if="batchPlan?.mode === 'replace'">{{ tr('Substitui todas as fotos e referências dos destinos pela galeria deste produto.') }}</p>
                 <p v-else>{{ tr('Somente as referências da IA serão substituídas; a galeria e a cor cadastrada serão preservadas.') }}</p>
-                <ul><li v-for="item in batchPreview.items" :key="item.id"><strong>{{ item.name }} · {{ item.color }} · {{ item.size }}</strong><span v-if="batchPlan?.mode === 'remove'">{{ tr('{photos} fotos e {references} referências serão removidas', { photos: item.removed_count, references: item.removed_reference_count }) }}</span><span v-else>{{ item.reference_count }}/5 {{ tr('referências') }}</span><small v-if="!item.changed">{{ tr('Sem alterações') }}</small></li></ul>
-                <button class="erp-button" :class="batchPlan?.mode === 'remove' ? 'erp-button--danger' : 'erp-button--primary'" :disabled="locked || !batchPreview.can_apply || !batchPreview.items.some(i => i.changed)" @click="applyBatch">{{ tr(batchPlan?.mode === 'remove' ? 'Confirmar exclusão das fotos' : 'Confirmar referências') }}</button>
+                <ul><li v-for="item in batchPreview.items" :key="item.id"><strong>{{ item.name }} · {{ item.color }} · {{ item.size }}</strong><span v-if="batchPlan?.mode !== 'references'">{{ tr('{photos} fotos e {references} referências serão removidas', { photos: item.removed_count, references: item.removed_reference_count }) }}</span><span v-else>{{ item.reference_count }}/5 {{ tr('referências') }}</span><small v-if="!item.changed">{{ tr('Sem alterações') }}</small></li></ul>
+                <button class="erp-button" :class="batchPlan?.mode === 'references' ? 'erp-button--primary' : 'erp-button--danger'" :disabled="locked || !batchPreview.can_apply || !batchPreview.items.some(i => i.changed)" @click="applyBatch">{{ tr(batchPlan?.mode === 'remove' ? 'Confirmar exclusão das fotos' : batchPlan?.mode === 'replace' ? 'Confirmar substituição' : 'Confirmar referências') }}</button>
                 <button class="erp-button erp-button--ghost" :disabled="locked" @click="batchPreview = undefined; batchPlan = undefined">{{ tr('Cancelar') }}</button>
               </section>
-              <details v-if="items.length > 1" class="manager-copy">
-                <summary>{{ tr('Aplicar aos outros produtos selecionados') }}</summary>
-                <p v-if="dirty">{{ tr('Salve este produto antes de copiar suas fotos.') }}</p>
-                <div class="manager-copy-controls">
-                  <label>{{ tr('Aplicar a') }}<ErpDropdown v-model="scope" :options="scopeOptions" :label="tr('Aplicar a')" :disabled="locked || dirty" /></label>
-                  <label>{{ tr('Operação') }}<ErpDropdown v-model="copyMode" :options="copyOptions" :label="tr('Operação')" :disabled="locked || dirty" /></label>
-                </div>
-                <p>{{ tr(copyMode === 'replace' ? 'Substitui todas as fotos e referências dos destinos pela galeria deste produto.' : 'Usa a foto selecionada acima e preserva as outras fotos dos destinos.') }}</p>
-                <button class="erp-button erp-button--secondary" :disabled="locked || dirty || !targets.length || (copyMode !== 'replace' && !chosen)" @click="previewCopy">{{ tr('Conferir aplicação') }} · {{ targets.length }}</button>
-                <div v-if="copyPreview" class="manager-copy-preview">
-                  <p v-if="!copyPreview.can_apply" class="manager-error">{{ tr('Há produtos sem espaço. Nenhuma foto será alterada; libere espaço ou substitua a galeria.') }}</p>
-                  <ul><li v-for="item in copyPreview.items" :key="item.id"><strong>{{ item.name }}</strong><span>{{ item.color }} · {{ item.size }} · {{ item.gallery_count }}/5 {{ tr('fotos') }} · {{ item.reference_count }}/5 {{ tr('referências') }}</span><small v-if="item.removed_count">{{ tr('{count} fotos serão removidas da galeria', { count: item.removed_count }) }}</small></li></ul>
-                  <button class="erp-button erp-button--primary" :disabled="locked || !copyPreview.can_apply" @click="applyCopy">{{ tr('Confirmar aplicação') }} · {{ copyPreview.items.length }}</button>
-                </div>
-              </details>
+              <div v-if="shared || showStudio" class="manager-actions">
+                <button v-if="showStudio" class="erp-button erp-button--ghost erp-button--sm" :disabled="locked" @click="navigate('studio')">{{ tr('Abrir Estúdio') }}</button>
+                <button v-if="shared" class="erp-button erp-button--ghost erp-button--sm" :disabled="locked || dirty" @click="sharePhoto = undefined; sharingPhotos = true">{{ tr('Compartilhar fotos dos selecionados') }}</button>
+              </div>
             </template>
           </main>
         </div>
         <footer class="erp-dialog__footer manager-footer">
-          <span>{{ tr(dirty ? 'Alterações ainda não salvas' : 'Fotos salvas no produto') }}</span>
-          <button type="button" class="erp-button erp-button--secondary" :disabled="locked" @click="navigate('close')">{{ tr('Concluir') }}</button>
-          <button type="button" class="erp-button erp-button--primary" :disabled="locked || !dirty" @click="save">{{ tr('Salvar fotos deste produto') }}</button>
+          <span v-if="!shared">{{ tr(dirty ? 'Alterações ainda não salvas' : 'Fotos salvas no produto') }}</span>
+          <button type="button" class="erp-button erp-button--secondary" :disabled="locked" @click="navigate('close')">{{ tr(dirty ? 'Cancelar' : 'Concluir') }}</button>
+          <button type="button" class="erp-button erp-button--primary" :disabled="locked || !dirty" @click="save">{{ shared ? tr('Salvar em {count} produtos', { count: destinations.length }) : tr('Salvar fotos deste produto') }}</button>
         </footer>
       </section>
     </div>
@@ -113,7 +123,12 @@
   <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" :multiple="uploadTarget !== 'replace'" hidden @change="addFiles" />
   <input ref="cameraInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden @change="addFiles" />
   <PhotoDetailPreview v-if="zoom && draft?.assets[zoom]" :image="draft.assets[zoom]" :label="draft.name" @close="zoom = ''" />
-  <ProductPhotoAssistant v-if="editor && draft" photo-only draft :initial-image="draft.assets[editor]" :initial-color="draft.color || ''" :initial-target-color="draft.color || ''" :initial-color-references="draft.gallery.filter(k => !draft!.generated?.includes(k)).slice(0, 4).map(k => draft!.assets[k])" :initial-references="draft.references.filter(k => k !== editor).slice(0, 4).map(k => draft!.assets[k])" :apply-hint="tr('Confira e salve as fotos deste produto ao voltar ao gerenciador.')" @close="editor = ''; generating = false" @result="applyEdited" />
+  <ProductPhotoAssistant v-if="editor && draft" photo-only :draft="!shared" :initial-image="draft.assets[editor]"
+    :initial-color="shared ? '' : draft.color || ''" :initial-target-color="shared ? '' : draft.color || ''"
+    :initial-color-references="shared ? [] : draft.gallery.filter(k => !draft!.generated?.includes(k)).slice(0, 4).map(k => draft!.assets[k])"
+    :initial-references="shared ? [] : draft.references.filter(k => k !== editor).slice(0, 4).map(k => draft!.assets[k])"
+    :apply-hint="shared ? tr('Salvar em {count} produtos', { count: destinations.length }) : tr('Confira e salve as fotos deste produto ao voltar ao gerenciador.')"
+    @close="editor = ''; generating = false" @result="applyEdited" />
   <ProductPhotoShare v-if="sharingPhotos" :item-ids="items.map(i => i.id)" :photo="sharePhoto" @close="sharingPhotos = false" />
 </template>
 
@@ -123,7 +138,7 @@ import ErpDropdown from '@/components/ui/ErpDropdown.vue'
 import { vErpDialog } from '@/directives/erpDialog'
 import type { InventoryItem } from '@/services/api'
 import { colorKey } from '@/services/inventoryColors'
-import { photoManager, photoKey, planFor, removePhoto, type ManagedPhotos, type PhotoPlan, type PhotoPreview } from '@/services/productPhotoManager'
+import { photoManager, photoKey, planFor, sharedPlan, removePhoto, type ManagedPhotos, type PhotoPlan, type PhotoPreview } from '@/services/productPhotoManager'
 import { studioError } from '@/services/productStudio'
 import { galleryPreview, prepareGalleryFile } from '@/services/productGallery'
 import { catalogForStorage, type ProductPhotoResult } from '@/services/productPhoto'
@@ -131,11 +146,12 @@ import { nativePhotoErrorText, nativePhotoSession, selectNativePhotos, usesNativ
 import ProductPhotoAssistant from './ProductPhotoAssistant.vue'
 import PhotoDetailPreview from './PhotoDetailPreview.vue'
 import ProductPhotoShare from './ProductPhotoShare.vue'
+import SharedPhotoGallery from './SharedPhotoGallery.vue'
 import type { ExportPhoto } from '@/services/productPhotoExport'
 import { useInventoryI18n } from './i18n'
 
-const props = defineProps<{ items: InventoryItem[] }>()
-const emit = defineEmits<{ close: []; saved: [ids: string[]] }>()
+const props = defineProps<{ items: InventoryItem[]; showStudio?: boolean }>()
+const emit = defineEmits<{ close: []; saved: [ids: string[]]; studio: [] }>()
 const { tr } = useInventoryI18n()
 const activeId = ref(props.items[0]?.id || ''), draft = ref<ManagedPhotos>(), original = ref<ManagedPhotos>()
 const loading = ref(false), busy = ref(false), error = ref(''), notice = ref(''), chosen = ref(''), zoom = ref(''), editor = ref('')
@@ -145,20 +161,30 @@ const batchPanel = ref<HTMLElement>()
 const removeKeys = ref<string[]>([]), batchPreview = ref<PhotoPreview>(), batchPlan = ref<PhotoPlan>()
 const allKeys = computed(() => draft.value ? [...new Set([...draft.value.gallery, ...draft.value.references])] : [])
 const pendingNavigation = ref(''), previews = ref<Record<string, string>>({})
-const scope = ref('same'), copyMode = ref<PhotoPlan['mode']>('primary'), copyPreview = ref<PhotoPreview>(), copyPlan = ref<PhotoPlan>()
+type Mode = 'all' | 'same' | 'single'
+const mode = ref<Mode>(props.items.length > 1 ? 'all' : 'single')
+const shared = computed(() => mode.value !== 'single')
+const stagedKeys = ref<string[]>([]), mainKey = ref(''), scope = ref('same')
+const body = ref<HTMLElement>(), fullProducts = ref('')
+const sameItems = computed(() => {
+  const color = colorKey(draft.value?.color || props.items.find(i => i.id === activeId.value)?.color || '')
+  return props.items.filter(i => i.id === activeId.value || (color && colorKey(i.color || '') === color))
+})
+const destinations = computed(() => mode.value === 'same' ? sameItems.value : props.items)
 const attempt = ref<{ plan: PhotoPlan; token: string; own: boolean }>()
-const fileInput = ref<HTMLInputElement>(), cameraInput = ref<HTMLInputElement>(), uploadTarget = ref<'gallery' | 'reference' | 'replace'>('gallery')
+const fileInput = ref<HTMLInputElement>(), cameraInput = ref<HTMLInputElement>(), uploadTarget = ref<'gallery' | 'reference' | 'replace' | 'shared'>('gallery')
 let disposed = false, loadNumber = 0, previewNumber = 0, controller: AbortController | undefined
 const shape = (p?: ManagedPhotos) => JSON.stringify([p?.gallery, p?.references])
-watch([removeKeys, () => shape(draft.value)], () => { batchPreview.value = undefined; batchPlan.value = undefined }, { deep: true })
-const dirty = computed(() => !!draft.value && shape(draft.value) !== shape(original.value))
+watch([removeKeys, mode, stagedKeys, scope, () => shape(draft.value)], () => { batchPreview.value = undefined; batchPlan.value = undefined }, { deep: true })
+watch([error, notice, pendingNavigation], () => {
+  if (body.value && (error.value || notice.value || pendingNavigation.value)) body.value.scrollTop = 0
+})
+const dirty = computed(() => shared.value ? stagedKeys.value.length > 0 : !!draft.value && shape(draft.value) !== shape(original.value))
 const locked = computed(() => busy.value || loading.value || !!editor.value || !!attempt.value || sharingPhotos.value)
 const productOptions = computed(() => props.items.map(i => ({ value: i.id, label: i.name, description: [i.color, i.size, i.inventory_code].filter(Boolean).join(' · ') })))
-const targets = computed(() => props.items.filter(i => i.id !== activeId.value && (scope.value === 'all' || (!!draft.value?.color && colorKey(i.color || '') === colorKey(draft.value.color)))))
+const targets = computed(() => (scope.value === 'all' ? props.items : sameItems.value).filter(i => i.id !== activeId.value))
 const scopeOptions = computed(() => [{ value: 'same', label: tr('Mesma cor') }, { value: 'all', label: tr('Todos os demais selecionados') }])
-const copyOptions = computed(() => [{ value: 'primary', label: tr('Foto selecionada como principal') }, { value: 'add', label: tr('Foto selecionada como adicional') }, { value: 'replace', label: tr('Substituir galeria e referências') }])
-watch([scope, copyMode, chosen, () => shape(draft.value)], () => { copyPreview.value = undefined; copyPlan.value = undefined })
-watch(() => draft.value ? [...new Set([...draft.value.gallery, ...draft.value.references])] : [], async keys => {
+watch(() => [...new Set([...stagedKeys.value, ...allKeys.value])], async keys => {
   const generation = ++previewNumber
   if (draft.value) draft.value.assets = Object.fromEntries(Object.entries(draft.value.assets).filter(([key]) => keys.includes(key)))
   previews.value = Object.fromEntries(Object.entries(previews.value).filter(([key]) => keys.includes(key)))
@@ -180,7 +206,8 @@ async function load(id: string) {
     previousProduct.value = { id: old.id, version: old.version, name: old.name, color: old.color, references: [...old.references] }
   }
   removeKeys.value = []; batchPreview.value = undefined; batchPlan.value = undefined
-  loading.value = true; error.value = ''; draft.value = undefined; original.value = undefined; zoom.value = ''; copyPreview.value = undefined
+  stagedKeys.value = []; mainKey.value = ''; fullProducts.value = ''
+  loading.value = true; error.value = ''; draft.value = undefined; original.value = undefined; zoom.value = ''
   try {
     const data = await photoManager.load(id, controller.signal)
     if (disposed || request !== loadNumber) return
@@ -190,15 +217,51 @@ async function load(id: string) {
   finally { if (!disposed && request === loadNumber) loading.value = false }
 }
 void load(activeId.value)
+function switchMode(next: Mode) {
+  if (locked.value || mode.value === next) return
+  if (shared.value && next !== 'single') {
+    mode.value = next
+    clearFeedback()
+  } else navigate(next)
+}
+function clearFeedback() {
+  pendingNavigation.value = ''; notice.value = ''; error.value = ''; fullProducts.value = ''
+}
+function stageExisting(key: string) {
+  if (locked.value || !draft.value?.assets[key] || stagedKeys.value.length >= 5 || stagedKeys.value.includes(key)) return
+  clearFeedback()
+  stagedKeys.value.push(key)
+}
+function setSharedMain(key: string) {
+  if (locked.value) return
+  clearFeedback()
+  if (key && !stagedKeys.value.includes(key)) stageExisting(key)
+  if (!key || stagedKeys.value.includes(key)) mainKey.value = key
+}
+function unstage(key: string) {
+  if (locked.value) return
+  clearFeedback()
+  stagedKeys.value = stagedKeys.value.filter(k => k !== key)
+  if (mainKey.value === key) mainKey.value = stagedKeys.value[0] || ''
+}
 function navigate(id: string) {
   if (locked.value || (id === activeId.value && id !== 'close')) return
   if (dirty.value) { pendingNavigation.value = id; return }
   proceed(id)
 }
 function proceed(id: string) {
-  pendingNavigation.value = ''; notice.value = ''
-  if (id === 'close') emit('close')
-  else { activeId.value = id; void load(id) }
+  clearFeedback()
+  if (id === 'close') return emit('close')
+  if (id === 'studio') return emit('studio')
+  if (id === 'single' || id === 'same' || id === 'all') {
+    mode.value = id
+    removeKeys.value = []
+    if (body.value) body.value.scrollTop = 0
+    if (!draft.value || stagedKeys.value.length || shape(draft.value) !== shape(original.value)) void load(activeId.value)
+    return
+  }
+  activeId.value = id
+  void load(id)
 }
 function discardAndContinue() { if (!locked.value) proceed(pendingNavigation.value) }
 function reload() {
@@ -230,7 +293,7 @@ function shareOne(key: string) {
 }
 async function previewBatch(plan: PhotoPlan) {
   if (locked.value || dirty.value) return
-  busy.value = true; error.value = ''; batchPreview.value = undefined; copyPreview.value = undefined
+  busy.value = true; clearFeedback(); batchPreview.value = undefined
   try { const preview = await photoManager.preview(plan); if (!disposed) { batchPlan.value = plan; batchPreview.value = preview; await nextTick(); batchPanel.value?.scrollIntoView?.({ block: 'nearest' }) } }
   catch (e) { if (!disposed) error.value = studioError(e) }
   finally { if (!disposed) busy.value = false }
@@ -251,17 +314,22 @@ async function previewReferences() {
 }
 async function applyBatch() {
   if (locked.value || !batchPlan.value || !batchPreview.value?.can_apply) return
-  attempt.value = { plan: batchPlan.value, token: batchPreview.value.preview_token, own: true }
+  attempt.value = { plan: batchPlan.value, token: batchPreview.value.preview_token, own: batchPlan.value.mode !== 'replace' }
   await commitAttempt()
+}
+function availableSlots(target: typeof uploadTarget.value, data: ManagedPhotos) {
+  if (target === 'replace') return 1
+  if (target === 'shared') return 5 - stagedKeys.value.length
+  return 5 - (target === 'reference' ? data.references.length : data.gallery.length)
 }
 async function choose(source: NativePhotoSource, target: typeof uploadTarget.value) {
   if (locked.value || !draft.value) return
   uploadTarget.value = target
   if (!usesNativePhotos()) { (source === 'camera' ? cameraInput : fileInput).value?.click(); return }
-  busy.value = true; error.value = ''
+  busy.value = true; clearFeedback()
   const id = activeId.value, current = nativePhotoSession(() => !disposed && activeId.value === id)
   try {
-    const limit = target === 'replace' || source === 'camera' ? 1 : 5 - (target === 'reference' ? draft.value.references.length : draft.value.gallery.length)
+    const limit = source === 'camera' ? 1 : availableSlots(target, draft.value)
     const files = await selectNativePhotos(source, { limit, isCurrent: current })
     if (files.length && current()) await stageFiles(files, current)
   } catch (e) { if (!disposed) error.value = nativePhotoErrorText(e) }
@@ -270,21 +338,22 @@ async function choose(source: NativePhotoSource, target: typeof uploadTarget.val
 async function addFiles(event: Event) {
   const input = event.target as HTMLInputElement, files = Array.from(input.files || []); input.value = ''
   if (locked.value || !files.length) return
-  busy.value = true; error.value = ''
+  busy.value = true; clearFeedback()
   try { await stageFiles(files, () => !disposed) }
   catch (e) { if (!disposed) error.value = nativePhotoErrorText(e) }
   finally { if (!disposed) busy.value = false }
 }
 async function stageFiles(files: File[], current: () => boolean) {
   const data = draft.value!, target = uploadTarget.value, selected = chosen.value
-  const available = target === 'replace' ? 1 : 5 - (target === 'reference' ? data.references.length : data.gallery.length)
+  const available = availableSlots(target, data)
   if (files.length > available) { error.value = 'Selecione apenas as fotos que cabem no limite de 5.'; return }
-  const assets = { ...data.assets }, gallery = [...data.gallery], references = [...data.references]
+  const assets = { ...data.assets }, gallery = [...data.gallery], references = [...data.references], staged = [...stagedKeys.value]
   for (const file of files) {
     const photo = await prepareGalleryFile(file), key = await photoKey(photo)
     if (!current()) return
     assets[key] = photo
-    if (target === 'reference') { if (!references.includes(key)) references.push(key) }
+    if (target === 'shared') { if (!staged.includes(key)) staged.push(key) }
+    else if (target === 'reference') { if (!references.includes(key)) references.push(key) }
     else if (target === 'replace') {
       const index = gallery.indexOf(selected)
       if (index < 0) return
@@ -297,6 +366,12 @@ async function stageFiles(files: File[], current: () => boolean) {
     }
   }
   if (current()) {
+    if (target === 'shared') {
+      if (!stagedKeys.value.length) mainKey.value = staged[0] || ''
+      stagedKeys.value = staged
+      data.assets = assets
+      return
+    }
     draft.value = { ...data, assets, gallery: [...new Set(gallery)], references: [...new Set(references)] }
     chosen.value = target === 'replace' ? gallery[data.gallery.indexOf(selected)] : chosen.value || gallery[0] || ''
   }
@@ -307,6 +382,16 @@ async function applyEdited(result: ProductPhotoResult) {
   busy.value = true; error.value = ''
   try {
     const image = await catalogForStorage(result.image_data), hash = await photoKey(image), assets = { ...data.assets, [hash]: image }
+    if (disposed) return
+    if (shared.value) {
+      clearFeedback()
+      data.assets = assets
+      if (result.generated_image || data.generated?.includes(key)) data.generated = [...new Set([...(data.generated || []), hash])]
+      stagedKeys.value = [...new Set(stagedKeys.value.map(k => k === key ? hash : k))]
+      if (mainKey.value === key) mainKey.value = hash
+      editor.value = ''
+      return
+    }
     const references = [] as string[]
     for (const photo of result.photo_references || data.references.map(p => data.assets[p])) {
       const source = await photoKey(photo); assets[source] = photo
@@ -324,30 +409,26 @@ async function applyEdited(result: ProductPhotoResult) {
 }
 async function save() {
   if (locked.value || !dirty.value || !draft.value || !original.value) return
-  busy.value = true; error.value = ''; notice.value = ''
+  busy.value = true; error.value = ''; notice.value = ''; fullProducts.value = ''
   try {
-    const plan = planFor(draft.value, original.value), preview = await photoManager.preview(plan)
+    const plan = shared.value
+      ? sharedPlan(draft.value, original.value, destinations.value.map(i => i.id), stagedKeys.value, mainKey.value)
+      : planFor(draft.value, original.value)
+    const preview = await photoManager.preview(plan)
     if (disposed) return
-    if (!preview.can_apply) { error.value = studioError('photo_manager_full'); return }
+    if (!preview.can_apply) {
+      error.value = studioError('photo_manager_full')
+      fullProducts.value = preview.items.filter(i => i.full).map(i => [i.name, i.color, i.size, i.inventory_code].filter(Boolean).join(' · ')).join(', ')
+      return
+    }
     attempt.value = { plan, token: preview.preview_token, own: true }
     await commitAttempt()
   } catch (e) { if (!disposed) error.value = studioError(e) }
   finally { if (!disposed) busy.value = false }
 }
 async function previewCopy() {
-  if (locked.value || dirty.value || !draft.value || !original.value) return
-  busy.value = true; error.value = ''; copyPreview.value = undefined
-  try {
-    const plan = planFor(draft.value, original.value, targets.value.map(i => i.id), copyMode.value, chosen.value)
-    const preview = await photoManager.preview(plan)
-    if (!disposed) { copyPlan.value = plan; copyPreview.value = preview }
-  } catch (e) { if (!disposed) error.value = studioError(e) }
-  finally { if (!disposed) busy.value = false }
-}
-async function applyCopy() {
-  if (locked.value || !copyPreview.value?.can_apply || !copyPlan.value) return
-  attempt.value = { plan: copyPlan.value, token: copyPreview.value.preview_token, own: false }
-  await commitAttempt()
+  if (!draft.value || !original.value || !targets.value.length) return
+  await previewBatch(planFor(draft.value, original.value, targets.value.map(i => i.id)))
 }
 async function commitAttempt() {
   const request = attempt.value
@@ -356,9 +437,15 @@ async function commitAttempt() {
   try {
     const result = await photoManager.apply(request.plan, request.token)
     if (disposed) return
-    attempt.value = undefined; copyPreview.value = undefined; copyPlan.value = undefined; batchPreview.value = undefined; batchPlan.value = undefined
-    emit('saved', result.item_ids)
-    notice.value = tr('Fotos salvas em {count} produtos.', { count: result.item_ids.length })
+    attempt.value = undefined; batchPreview.value = undefined; batchPlan.value = undefined
+    if (result.item_ids.length) emit('saved', result.item_ids)
+    if (request.plan.mode === 'primary' || request.plan.mode === 'add') {
+      notice.value = result.item_ids.length
+        ? tr('Fotos salvas na seleção de {count} produtos.', { count: request.plan.item_ids.length })
+        : tr('Todos os produtos já estavam com essas fotos.')
+    } else {
+      notice.value = result.item_ids.length === 1 ? tr('Fotos salvas no produto') : tr('Fotos salvas em {count} produtos.', { count: result.item_ids.length })
+    }
     if (request.own) {
       if (pendingNavigation.value) proceed(pendingNavigation.value)
       else await load(activeId.value)
@@ -374,6 +461,13 @@ async function commitAttempt() {
 </script>
 
 <style scoped>
+.photo-manager.is-shared { width: min(740px, 100%); }
+.is-shared .manager-body { grid-template-columns: minmax(0, 1fr); }
+.manager-modes { display: flex; flex: none; margin: 12px 16px 0; border-radius: 12px; background: #f1f5f9; padding: 4px; gap: 4px; }
+.manager-modes button { flex: 1; border: none; border-radius: 9px; min-height: 38px; padding: 5px; background: transparent; font: inherit; font-size: .84rem; font-weight: 600; color: #475569; cursor: pointer; }
+.manager-modes [aria-pressed="true"] { background: #fff; color: #1d4ed8; box-shadow: 0 1px 4px #0f172a20; }
+.is-shared .manager-footer button { flex: 0 1 auto; }
+.is-shared .manager-footer .erp-button--primary { flex: 1 1 auto; }
 .manager-remove-options{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.manager-remove-options label{width:100px;display:grid;gap:5px}.manager-remove-options img{width:85px;height:85px;object-fit:contain}.manager-remove-options input{width:18px;height:18px}.manager-products>.erp-button{margin-top:12px}
 
 .photo-manager-backdrop{position:fixed;inset:0;z-index:10000;background:#0f172a80;display:flex;align-items:center;justify-content:center;padding:16px}
