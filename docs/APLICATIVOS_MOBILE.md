@@ -611,3 +611,17 @@ assinaturas v2/v3 conferidos. APK: 46,001,852 bytes; SHA-256:
 `4f60ae7c59e1e4b2e8e2b8db765f966562db1120822d64f206d2ae0b6385d02e`. Android e iOS simulador compilaram.
 Testes e revisão visual usam referências sintéticas; não houve geração paga nem
 impressão física. Fidelidade da IA exige conferência na revisão existente.
+
+### Fotos compartilhadas na seleção do estoque (1.0.14, build 15)
+
+**Editar Fotos** abre sobre a lista. Com múltiplos produtos, **Todos** é a opção
+inicial e a primeira foto adicionada vira principal ao salvar. A tela também
+permite preservar as principais atuais e editar por produto ou por cor.
+Instale o APK sobre o anterior para receber a nova interface incorporada.
+
+Build com notificações do workflow `49139742050`, revisão `418726b2a0c0`.
+Verificados o conteúdo do pacote, a versão, a configuração de push, a ausência de
+debug e as assinaturas v2/v3 com o certificado anterior. O APK tem 46.005.952 bytes
+e SHA-256 `2050edde6de17dd77d81ad7ee5d38db36a2155cb35f079f74cd39c7997d14edb`.
+O iOS compilou para simulador. Os testes locais de layout usaram navegador e
+imagens sintéticas, sem instalação em aparelhos físicos.
