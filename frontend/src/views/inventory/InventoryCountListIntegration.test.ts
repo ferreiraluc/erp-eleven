@@ -6,11 +6,15 @@ import InventoryListView from './InventoryListView.vue'
 import { useInventoryStore } from '@/stores/inventory'
 import type { InventoryItem } from '@/services/api'
 
-const api = vi.hoisted(() => ({ getItems: vi.fn(), getGroups: vi.fn(), getAlertsSummary: vi.fn(), getSuppliers: vi.fn(), getDistinctValues: vi.fn() }))
+const api = vi.hoisted(() => ({ getItems: vi.fn(), getItemForSale: vi.fn(), getGroups: vi.fn(), getAlertsSummary: vi.fn(), getSuppliers: vi.fn(), getDistinctValues: vi.fn() }))
 const auth = vi.hoisted(() => ({ userRole: 'ADMIN', isOwner: false }))
 vi.mock('@/services/api', () => ({ inventoryAPI: { ...api, getItemPhotos: async () => ({ additional_images: [] }) }, ocrAPI: {} }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
+vi.mock('@/components/inventory/ProductPhotoManager.vue', () => ({ default: {
+  props: ['items'], emits: ['close', 'saved'], template: `<section class="photo-modal-test"><span>{{ items.map(i => i.id).join(",") }}</span>
+    <button @click="$emit('saved', items.map(i => i.id))">Salvar fotos</button><button @click="$emit('close')">Fechar fotos</button></section>`,
+} }))
 vi.mock('@/components/inventory/InventoryCountListModal.vue', () => ({ default: {
   props: ['itemIds'], emits: ['close'], template: '<section role="dialog" class="count-modal-test"><span>{{ itemIds.join(",") }}</span><button @click="$emit(\'close\')">Fechar lista</button></section>',
 } }))
@@ -75,4 +79,23 @@ it('does not expose the list print action to non-manager profiles', async () => 
   button('Selecionar').click(); await flush()
   root.querySelector<HTMLElement>('[data-item-id="a"]')!.click(); await flush()
   expect(root.querySelector('.selection-bar')?.textContent).not.toContain('Imprimir lista')
+  expect(root.querySelector('.selection-bar')?.textContent).not.toContain('Editar Fotos')
+})
+
+it('opens photos over inventory with the complete selection and retains it on save and close', async () => {
+  const store = await mount()
+  button('Selecionar').click(); await flush()
+  root.querySelector<HTMLElement>('[data-item-id="a"]')!.click(); await flush()
+  store.items = [item('b')]; await flush()
+  root.querySelector<HTMLElement>('[data-item-id="b"]')!.click(); await flush()
+  api.getItemForSale.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce(item('a'))
+  button('Editar Fotos').click(); await flush()
+  expect(root.querySelector('.photo-modal-test')).toBeNull()
+  button('Editar Fotos').click(); await flush()
+  await vi.waitFor(() => expect(root.querySelector('.selection-bar')).toBeNull())
+  expect(root.querySelector('.photo-modal-test span')?.textContent).toBe('a,b')
+  button('Salvar fotos').click(); await flush()
+  expect(api.getItems).toHaveBeenCalledTimes(2)
+  button('Fechar fotos').click(); await flush()
+  expect(root.querySelector('.sel-count')?.textContent).toContain('2')
 })

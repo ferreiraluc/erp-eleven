@@ -234,3 +234,53 @@ def test_removal_plan_cannot_inject_uploads_or_empty_selection(studio_app):
     assert preview(client, payload).status_code == 422
     payload.update(uploads=[], gallery=[], references=[])
     assert preview(client, payload).status_code == 422
+
+
+@pytest.mark.parametrize('mode', ['primary', 'add'])
+def test_shared_gallery_keeps_each_color_and_its_own_photos_and_details(studio_app, mode):
+    factory, client, _ = studio_app
+    cover, detail, extra, other = [picture('JPEG', (n, n)) for n in (71, 72, 73, 74)]
+    refs = [picture('JPEG', (n, n)) for n in range(81, 86)]
+    a = add(factory, additional_images=[extra], photo_references=refs)
+    b, c, untouched = [add(factory) for _ in range(3)]
+    with factory() as db:
+        second = db.get(Item, uuid.UUID(b))
+        second.image_data, second.additional_images, second.color = other, [cover], 'Preto'
+        second.photo_references, second.photo_references_explicit = [other], True
+        db.get(Item, uuid.UUID(c)).image_data = None
+        db.commit()
+    payload = plan(view(client, a))
+    keys = [studio.digest(cover), studio.digest(detail)]
+    payload.update(mode=mode, item_ids=[a, b, c], gallery=keys, references=keys, uploads=[cover, detail])
+    proposed = preview(client, payload).json()
+    assert proposed['can_apply'] and all(not row['removed_count'] for row in proposed['items'])
+    token = proposed['preview_token']
+    result = apply(client, payload, token)
+    assert result.status_code == 200 and set(result.json()['item_ids']) == {a, b, c}
+    assert apply(client, payload, token).json()['already_applied']
+    with factory() as db:
+        first, second, empty, skipped = [db.get(Item, uuid.UUID(i)) for i in (a, b, c, untouched)]
+        assert manager.gallery(first) == ([cover, picture(), extra, detail] if mode == 'primary'
+                                          else [picture(), extra, cover, detail])
+        assert manager.gallery(second) == ([cover, other, detail] if mode == 'primary' else [other, cover, detail])
+        assert manager.gallery(empty) == [cover, detail]
+        assert studio.original_photos(db, first) == refs
+        assert studio.original_photos(db, second) == [other, detail]
+        assert studio.original_photos(db, empty) == [cover, detail]
+        assert second.color == 'Preto' and manager.gallery(skipped) == [picture()]
+        assert db.query(StockMovement).count() == 0
+
+
+def test_shared_gallery_rejects_overflow_and_unrelated_references(studio_app):
+    factory, client, _ = studio_app
+    photos = [picture('JPEG', (n, n)) for n in range(91, 96)]
+    a, b = add(factory), add(factory, additional_images=photos[:3])
+    payload = plan(view(client, a))
+    payload.update(mode='primary', item_ids=[a, b], gallery=[studio.digest(p) for p in photos[3:]],
+                   uploads=photos[3:])
+    assert preview(client, payload).status_code == 422  # Source reference outside the shared gallery.
+    payload['references'] = []
+    proposed = preview(client, payload).json()
+    assert not proposed['can_apply'] and [row['id'] for row in proposed['items'] if row['full']] == [b]
+    assert apply(client, payload, proposed['preview_token']).status_code == 422
+    assert view(client, a)['gallery'] == [studio.digest(picture())]

@@ -93,11 +93,16 @@ def result_for(db, row, request, assets):
                 [p for p in originals if studio.digest(p) not in removed])
     if request.mode == 'references':
         return old, refs
+    # A shared save merges only the chosen photos into each item's own gallery.
+    # Only the first shared photo can move an existing photo to the front.
     if request.mode == 'primary':
-        photos = list(dict.fromkeys([*photos, *old]))
+        photos = list(dict.fromkeys([photos[0], *old, *photos[1:]]))
     else:
         photos = list(dict.fromkeys([*old, *photos]))
-    return photos, list(dict.fromkeys([*originals, *refs]))
+    # Keep each item's AI details and exclusions. New originals fill free slots
+    # only, so a full reference strip never prevents changing the cover.
+    new_refs = [photo for photo in refs if photo not in old and photo not in originals]
+    return photos, [*originals, *new_refs[:max(0, 5 - len(originals))]]
 
 
 def preview(db, request, user):
@@ -163,7 +168,7 @@ def apply(db, request, user):
             photos, refs = result_for(db, row, request, assets)
             if len(photos) > 5 or len(refs) > 5:
                 raise HTTPException(422, 'photo_manager_full')
-            if request.mode == 'remove' and photos == gallery(row) and refs == studio.original_photos(db, row):
+            if request.mode in ('remove', 'add', 'primary') and photos == gallery(row) and refs == studio.original_photos(db, row):
                 continue  # Do not touch unrelated photos or legacy reference behavior.
             row.image_data = photos[0] if photos else None
             row.additional_images = photos[1:]

@@ -18,6 +18,7 @@ const saved = vi.fn(), closed = vi.fn()
 async function flush() { for (let i = 0; i < 15; i++) { await Promise.resolve(); await nextTick() } }
 const button = (text: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.trim().startsWith(text))!
 const aria = (text: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${text}"]`)!
+async function individual() { button('Por produto').click(); await flush() }
 beforeEach(async () => {
   vi.resetAllMocks(); mock.native = false; vi.stubGlobal('crypto', webcrypto)
   mock.load.mockImplementation(async id => source(id))
@@ -30,7 +31,17 @@ beforeEach(async () => {
   app.mount(root); await flush()
 })
 afterEach(() => { app.unmount(); root.remove(); vi.unstubAllGlobals() })
+it('opens a single product directly without a scope choice', async () => {
+  app.unmount()
+  app = createApp(ProductPhotoManager, { items: [items[2]] }).use(createI18n({ legacy: false, locale: 'pt', messages: { pt: {} } }))
+  app.mount(root); await flush()
+  expect(document.querySelector('.manager-modes')).toBeNull()
+  expect(document.querySelector('.shared-photos')).toBeNull()
+  expect(document.querySelector('.manager-heading')?.textContent).toContain('Camiseta preta')
+  expect(button('Salvar fotos deste produto').disabled).toBe(true)
+})
 it('loads only the active product; deleting cover removes its generation reference and promotes the next', async () => {
+  await individual()
   expect(mock.load).toHaveBeenCalledTimes(1)
   aria('Excluir foto 1').click(); await flush()
   expect(document.querySelectorAll('.manager-photo')).toHaveLength(1)
@@ -39,6 +50,7 @@ it('loads only the active product; deleting cover removes its generation referen
   expect(saved).toHaveBeenCalledWith(['one']); expect(closed).not.toHaveBeenCalled()
 })
 it('allows removing every gallery photo and every reference', async () => {
+  await individual()
   aria('Excluir foto 1').click(); await flush(); aria('Excluir foto 1').click(); await flush()
   aria('Remover referência 1').click(); await flush()
   expect(document.body.textContent).toContain('Sem referências: a geração ficará bloqueada')
@@ -46,6 +58,7 @@ it('allows removing every gallery photo and every reference', async () => {
   expect(mock.apply).toHaveBeenCalledWith(expect.objectContaining({ gallery: [], references: [] }), 'receipt')
 })
 it('keeps draft when switching products and discards only on explicit action', async () => {
+  await individual()
   aria('Excluir foto 1').click(); await flush()
   await chooseDropdown(document.querySelector('.manager-products'), 'two'); await flush()
   expect(mock.load).toHaveBeenCalledTimes(1)
@@ -55,6 +68,7 @@ it('keeps draft when switching products and discards only on explicit action', a
   expect(mock.apply).not.toHaveBeenCalled()
 })
 it('captures details with native camera and persists them outside the gallery', async () => {
+  await individual()
   mock.native = true
   button('Fotografar detalhe').click(); await flush()
   await new Promise(resolve => setTimeout(resolve, 20)); await flush()
@@ -63,6 +77,7 @@ it('captures details with native camera and persists them outside the gallery', 
   expect(mock.apply).toHaveBeenCalledWith(expect.objectContaining({ gallery: ['a', 'b'], uploads: ['data:image/jpeg;base64,new'], references: ['a', 'detail', expect.any(String)] }), 'receipt')
 })
 it('opens a real capture input for web camera and allows image enlargement without leaving manager', async () => {
+  await individual()
   const camera = document.querySelector<HTMLInputElement>('input[capture="environment"]')!
   const click = vi.spyOn(camera, 'click')
   button('Fotografar detalhe').click(); expect(click).toHaveBeenCalled()
@@ -71,29 +86,92 @@ it('opens a real capture input for web camera and allows image enlargement witho
   document.querySelector<HTMLButtonElement>('.detail-dialog [data-dialog-close]')!.click(); await flush()
   expect(document.querySelector('.photo-manager')).not.toBeNull()
 })
-it('previews equivalent-color destinations and copies only after confirmation', async () => {
-  button('Conferir aplicação').click(); await flush()
-  expect(mock.preview).toHaveBeenCalledWith(expect.objectContaining({ item_ids: ['two'], mode: 'primary', gallery: ['a'] }))
+it('starts shared across colors and saves a native camera photo to the entire selection with one action', async () => {
+  expect(button('Todos (3)').getAttribute('aria-pressed')).toBe('true')
+  expect(button('Conferir aplicação')).toBeUndefined()
+  expect(button('Confirmar aplicação')).toBeUndefined()
+  expect(button('Salvar em 3 produtos').disabled).toBe(true)
+  mock.native = true
+  button('Câmera').click()
+  await vi.waitFor(() => expect(button('Salvar em 3 produtos').disabled).toBe(false))
+  expect(mock.select).toHaveBeenCalledWith('camera', expect.objectContaining({ limit: 1 }))
+  expect(mock.load).toHaveBeenCalledTimes(1)
+  expect(mock.preview).not.toHaveBeenCalled()
+  button('Salvar em 3 produtos').click(); await flush()
+  const plan = mock.preview.mock.calls[0][0] as PhotoPlan
+  expect(plan).toMatchObject({ item_ids: ['one', 'two', 'three'], mode: 'primary', uploads: ['data:image/jpeg;base64,new'], gallery: [expect.stringMatching(/^[a-f0-9]{64}$/)] })
+  expect(plan.references).toEqual(plan.gallery)
+  expect(mock.apply).toHaveBeenCalledExactlyOnceWith(plan, 'receipt')
+  expect(saved).toHaveBeenCalledWith(plan.item_ids)
+  expect(button('Salvar em 3 produtos').disabled).toBe(true)
+})
+it('stages web uploads once, changes the cover, and leaves source-only gallery photos out', async () => {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]:not([capture])')!
+  const click = vi.spyOn(input, 'click').mockImplementation(() => {})
+  button('Adicionar fotos').click()
+  expect(click).toHaveBeenCalledOnce()
+  const uploads = ['data:image/jpeg;base64,new1', 'data:image/jpeg;base64,new2']
+  mock.file.mockResolvedValueOnce(uploads[0]).mockResolvedValueOnce(uploads[1]).mockResolvedValueOnce(uploads[1])
+  Object.defineProperty(input, 'files', { value: ['a', 'b', 'b'].map(name => new File([name], name + '.jpg')) })
+  input.dispatchEvent(new Event('change'))
+  await vi.waitFor(() => expect(aria('Retirar foto 2 da seleção')).toBeTruthy())
+  expect(aria('Retirar foto 3 da seleção')).toBeNull()
+  button('Tornar principal').click(); await flush()
+  button('Salvar em 3 produtos').click(); await flush()
+  expect(mock.apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ item_ids: ['one', 'two', 'three'], mode: 'primary', uploads: [...uploads].reverse(), gallery: [expect.any(String), expect.any(String)] }), 'receipt')
+})
+it('can reuse an existing cover including the source and all other colors by default', async () => {
+  mock.apply.mockResolvedValueOnce({ item_ids: ['two', 'three'] })
+  button('Tornar principal').click(); await flush()
+  button('Salvar em 3 produtos').click(); await flush()
+  expect(mock.apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ item_ids: ['one', 'two', 'three'], mode: 'primary', gallery: ['a'], references: ['a'], uploads: [] }), 'receipt')
+  expect(saved).toHaveBeenCalledWith(['two', 'three'])
+  expect(document.querySelector('.manager-notice')?.textContent).toContain('seleção de 3 produtos')
+})
+it('does not leak shared uploads into a single product after discarding', async () => {
+  button('Tornar principal').click(); await flush()
+  await individual()
+  expect(document.body.textContent).toContain('Há fotos na seleção')
+  button('Descartar alterações').click(); await flush()
+  expect(button('Salvar fotos deste produto').disabled).toBe(true)
   expect(mock.apply).not.toHaveBeenCalled()
-  button('Confirmar aplicação').click(); await flush()
-  expect(mock.apply).toHaveBeenCalledWith(expect.objectContaining({ item_ids: ['two'], mode: 'primary', uploads: [] }), 'receipt')
+  button('Todos (3)').click(); await flush()
+  expect(button('Salvar em 3 produtos').disabled).toBe(true)
+})
+it('can opt into additional photos and equivalent colors only', async () => {
+  button('Tornar principal').click(); await flush()
+  button('Manter principais atuais').click(); await flush()
+  button('Mesma cor').click(); await flush()
+  button('Salvar em 2 produtos').click(); await flush()
+  expect(mock.apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ item_ids: ['one', 'two'], mode: 'add', gallery: ['a'], uploads: [] }), 'receipt')
+})
+it('still previews destructive full-gallery replacement separately from shared additions', async () => {
+  await individual()
+  mock.preview.mockResolvedValueOnce({ preview_token: 'receipt', can_apply: true, items: [{ ...items[1], changed: true }] })
+  button('Conferir substituição').click(); await flush()
+  expect(mock.preview).toHaveBeenCalledWith(expect.objectContaining({ item_ids: ['two'], mode: 'replace', gallery: ['a', 'b'] }))
+  expect(mock.apply).not.toHaveBeenCalled()
+  button('Confirmar substituição').click(); await flush()
+  expect(mock.apply).toHaveBeenCalledWith(expect.objectContaining({ item_ids: ['two'], mode: 'replace', uploads: [] }), 'receipt')
 })
 it('retains the same request after an ambiguous network error and prevents editing until resolved', async () => {
   mock.apply.mockRejectedValueOnce(new Error('network'))
-  aria('Excluir foto 1').click(); await flush(); button('Salvar fotos deste produto').click(); await flush()
+  button('Tornar principal').click(); await flush(); button('Salvar em 3 produtos').click(); await flush()
   const first = mock.apply.mock.calls[0]
   expect(button('Conferir salvamento')).toBeTruthy()
-  expect(aria('Excluir foto 1').disabled).toBe(true)
+  expect(aria('Retirar foto 1 da seleção').disabled).toBe(true)
   button('Conferir salvamento').click(); await flush()
   expect(mock.apply.mock.calls[1]).toEqual(first)
   expect(saved).toHaveBeenCalledTimes(1)
 })
-it('rejects copying a full preview and invalidates a preview when selected photo changes', async () => {
-  mock.preview.mockResolvedValue({ preview_token: 'receipt', can_apply: false, items: [] })
-  button('Conferir aplicação').click(); await flush()
-  expect(button('Confirmar aplicação').disabled).toBe(true)
-  document.querySelectorAll<HTMLInputElement>('input[name="managed-photo"]')[1].click(); await flush()
-  expect(button('Confirmar aplicação')).toBeUndefined()
+it('identifies a full gallery without partially saving and keeps the staged photo for correction', async () => {
+  mock.preview.mockResolvedValue({ preview_token: 'receipt', can_apply: false, items: [{ ...items[2], full: true }] })
+  button('Como adicional').click(); await flush()
+  button('Salvar em 3 produtos').click(); await flush()
+  expect(document.querySelector('.manager-error')?.textContent).toContain('Camiseta preta')
+  expect(button('Salvar em 3 produtos').disabled).toBe(false)
+  aria('Retirar foto 1 da seleção').click(); await flush()
+  expect(button('Salvar em 3 produtos').disabled).toBe(true)
   expect(mock.apply).not.toHaveBeenCalled()
 })
 
@@ -110,6 +188,7 @@ it('removes matching gallery and detail photos from all selected items only afte
   expect(mock.apply).toHaveBeenCalledWith(expect.objectContaining({ mode: 'remove' }), 'receipt')
 })
 it('remembers only the previous saved reference identity and preserves the next product gallery', async () => {
+  await individual()
   await chooseDropdown(document.querySelector('.manager-products'), 'three'); await flush()
   button('Usar referência anterior para outra cor').click(); await flush()
   expect(mock.preview).toHaveBeenCalledWith({ source_id: 'one', source_version: 'v1', item_ids: ['three'], mode: 'references', uploads: [], gallery: [], references: ['a', 'detail'] })
