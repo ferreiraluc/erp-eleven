@@ -1,11 +1,17 @@
-ELEVEN IMPRESSAO - WINDOWS DA LOJA - VERSAO 2026.12.17.1
+ELEVEN IMPRESSAO - WINDOWS DA LOJA - VERSAO 2026.12.18.1
 
 ATUALIZAR E RECUPERAR A FILA A4 / HP
 Na mesma conta Windows, aguarde o trabalho em andamento, feche Eleven Impressao,
 extraia todo o ZIP de documentos e abra Instalar.cmd. Enter mantem a HP, mesmo
 com a fila travada. T troca de impressora e D abre o diagnostico sem instalar.
 Na credencial, Enter mantem a atual. Abra Eleven Impressao na Area de Trabalho.
-Confira a versao 2026.12.17.1. A Zebra nao precisa de atualizacao.
+Confira a versao 2026.12.18.1. A Zebra nao precisa de atualizacao.
+
+Se aparecer A4 etapa=pdf, pagina ou driver, o envio ainda nao iniciou.
+Em caso de timeout confirmado nessa fase, o agente prepara o mesmo PDF
+uma unica vez a 200 dpi. Em envio ou etapa desconhecida, confira a fila
+e a saida do papel. Nao ha reenvio automatico. Aceito indica que o driver
+retornou sem erro, sem garantia de saida fisica.
 
 Se a fila travar, abra Eleven Diagnostico A4. F abre somente a fila da HP.
 Confira papel, tampa, cabo e trabalhos pausados. V verifica de novo. O agente

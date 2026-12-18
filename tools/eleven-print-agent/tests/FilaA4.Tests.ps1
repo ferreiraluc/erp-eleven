@@ -134,6 +134,40 @@ try {
         Assert ($script:acknowledgements -eq 2) 'One receipt per acknowledgement required'
     } $root
 
+    # Test process outcomes without opening any printer. Only a stopped
+    # preparation worker with a positive marker can be retried.
+    & {
+        $file = Join-Path $root 'unused.pdf'
+        [IO.File]::WriteAllText($file, 'fixture')
+        New-Item -ItemType Directory -Path "$file.render" | Out-Null
+        function Invoke-Renderer($entry,$path,$program,$arguments,$timeout,$preExit,$marker) {
+            $entry.calls++
+            Assert ($entry.calls -le 2 -and $entry.status -eq 'started') 'Unexpected A4 attempt'
+            $entry.renderer_exited = $case.stopped
+            Set-PrintOutcome $entry 'uncertain' 'renderer_timeout' 45000
+            if ($case.phase -eq 'missing') { return }
+            Set-DocumentProgress $marker $case.phase
+            if ($case.phase -in @('sending','accepted')) { [IO.File]::Move($marker,"$marker.$($case.phase)") }
+            if ($entry.calls -eq 2) {
+                Assert ($arguments -match '-STA' -and $entry.raster_dpi -eq 200) 'Fallback must use reduced raster'
+                if ($case.recover) { Set-PrintOutcome $entry 'submitted' 'renderer_accepted' }
+            }
+        }
+        foreach ($case in @(
+            @{phase='pdf';stopped=$true;calls=2;status='failed'},
+            @{phase='pagina-2';stopped=$true;calls=2;status='submitted';recover=$true},
+            @{phase='driver';stopped=$true;calls=2;status='failed'},
+            @{phase='driver';stopped=$false;calls=1;status='uncertain'},
+            @{phase='sending';stopped=$true;calls=1;status='uncertain'},
+            @{phase='accepted';stopped=$true;calls=1;status='submitted'},
+            @{phase='missing';stopped=$true;calls=1;status='uncertain'},
+            @{phase='invalid';stopped=$true;calls=1;status='uncertain'}
+        )) {
+            $entry = @{id=[Guid]::NewGuid();status='started';calls=0;sha256=(Get-FileHash $file).Hash}
+            Invoke-A4Document $entry 'unused' 'unused' $file 'unused' 'unused'
+            Assert ($entry.calls -eq $case.calls -and $entry.status -eq $case.status) "Unsafe recovery for $($case.phase)"
+        }
+    }
     # The same nested PowerShell invocation as the A4 agent, with an inert
     # helper instead of the PDF renderer. No device or document is touched.
     $program = if ($env:OS -eq 'Windows_NT') { 'powershell.exe' } else { 'pwsh' }

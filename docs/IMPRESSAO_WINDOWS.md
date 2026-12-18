@@ -7,7 +7,7 @@ documento em andamento, feche Eleven Impressao, extraia todo o ZIP de
 documentos e execute `Instalar.cmd`. Se já houver instalação, Enter mantém a
 impressora mesmo com o driver sem resposta, T troca a fila e D abre somente o
 diagnóstico antes da atualização. Pressione Enter na credencial para mantê-la.
-Abra o atalho Eleven Impressao e confira **2026.12.17.1**. Pendências
+Abra o atalho Eleven Impressao e confira **2026.12.18.1**. Pendências
 autorizadas voltam a ser processadas. Não é preciso reinstalar a Zebra.
 Publicar o ERP por si só não atualiza o Windows.
 
@@ -79,10 +79,20 @@ O papel é A4, uma cópia, frente única, preto e branco; respeita a área impri
 do driver, conserva retrato/paisagem e reduz só quando necessário, sem ampliar
 etiquetas pequenas. Páginas são imagens rasterizadas, não vetores enviados à HP.
 
-O renderizador é isolado por trabalho e tem prazo de dois minutos. O comando
+Na versão 2026.12.18.1, a preparação usa PowerShell MTA e registra progresso
+em um marcador exclusivo por tentativa. A cada página o prazo de 45 segundos
+recomeça. Uma parada em `pdf`, `pagina-N` ou `driver` permite uma segunda
+preparação a 200 dpi em STA apenas após confirmar o encerramento do processo,
+o marcador anterior ao envio e a integridade do mesmo PDF. A mudança de nome
+do marcador para `sending` é obrigatória antes da única chamada a Print().
+Em `envio` o prazo é de 120 segundos. O limite absoluto é de seis minutos por
+tentativa. O marcador `accepted` só é criado após o retorno normal do driver.
+Uma parada na limpeza após o aceite não gera nova cópia. Etapa desconhecida
+ou envio sem confirmação continua incerto. O diagnóstico local mostra etapa,
+resolução e tempo. Registros antigos permanecem inalterados.
+ O comando
 repassa o código de saída original do script ao agente. Código
-20 indica falha comprovada **antes** de chamar a impressão. Erro depois dessa
-chamada ou timeout permanece incerto. Não há fallback automático para Sumatra nem
+20 indica falha comprovada **antes** de chamar a impressão. Erro na chamada ou timeout durante o envio permanece incerto. Não há fallback automático para Sumatra nem
 reenvio de documentos despachados. Uma falha conhecida antes do envio libera o
 próximo trabalho; um processo possivelmente ainda ativo conserva a proteção.
 Temporários são limpos após encerramento confirmado, inclusive na recuperação.
@@ -507,7 +517,7 @@ do modelo comercial.
   nova cópia explicitamente; não reenfileirar antigos automaticamente.
 - `submitted`: processo terminou com código 0, usando handle preservado até
   consultar `ExitCode`. Não comprova impressão física.
-- `uncertain`: timeout de 120 segundos, erro do renderizador ou interrupção depois
+- `uncertain`: timeout sem confirmação, erro do renderizador ou interrupção depois
   de iniciar. O timeout tenta encerrar somente o processo aberto para aquele
   trabalho; não limpa a fila nem fecha outras janelas Sumatra. PID e horário de
   criação evitam confundir um processo posterior. Enquanto esse processo ainda
