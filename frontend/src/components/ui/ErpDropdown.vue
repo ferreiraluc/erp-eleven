@@ -228,11 +228,21 @@ const hasSelection = computed(
 const canSearch = computed(() => props.searchable ?? props.options.length > 8)
 const searchLabel = computed(() => props.searchPlaceholder || uiText('Buscar opções...'))
 let observer: ResizeObserver | undefined
+let positionFrame: number | undefined
 let typeahead = '',
   typeaheadAt = 0
 
 function owns(target: EventTarget | null) {
   return target instanceof Node && (root.value?.contains(target) || menu.value?.contains(target))
+}
+function schedulePlacement(event?: Event) {
+  // Scrolling the options does not move the trigger. Avoid a layout read per event.
+  if (event?.target instanceof Node && menu.value?.contains(event.target)) return
+  if (!open.value || positionFrame !== undefined) return
+  positionFrame = window.requestAnimationFrame(() => {
+    positionFrame = undefined
+    place()
+  })
 }
 function place() {
   if (!open.value || !root.value) return
@@ -286,13 +296,18 @@ async function show(keyboard = false) {
   open.value = true
   await nextTick()
   place()
-  if (keyboard)
-    focusOption(
-      Math.max(
-        0,
-        optionButtons().findIndex((o) => o.getAttribute('aria-selected') === 'true'),
-      ),
-    )
+  if (!keyboard) {
+    if (props.editable) return
+    // Let the menu height settle before revealing a selection on pointer open.
+    await nextTick()
+  }
+  if (!open.value) return
+  const current = menu.value?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]:enabled')
+  if (keyboard && !current) focusOption(0)
+  else if (current) {
+    if (keyboard) current.focus({ preventScroll: true })
+    current.scrollIntoView?.({ block: 'nearest' })
+  }
 }
 function toggle() {
   if (open.value) close()
@@ -401,13 +416,17 @@ function listen(enabled: boolean) {
   const action = enabled ? 'addEventListener' : 'removeEventListener'
   document[action]('pointerdown', outside)
   document[action]('erp:dropdown-open', another)
-  window[action]('resize', place)
-  window[action]('scroll', place, true)
-  window.visualViewport?.[action]('resize', place)
-  window.visualViewport?.[action]('scroll', place)
+  window[action]('resize', schedulePlacement)
+  window[action]('scroll', schedulePlacement, true)
+  window.visualViewport?.[action]('resize', schedulePlacement)
+  window.visualViewport?.[action]('scroll', schedulePlacement)
+  if (positionFrame !== undefined) {
+    window.cancelAnimationFrame(positionFrame)
+    positionFrame = undefined
+  }
   observer?.disconnect()
   if (enabled && typeof ResizeObserver !== 'undefined' && root.value) {
-    observer = new ResizeObserver(place)
+    observer = new ResizeObserver(() => schedulePlacement())
     observer.observe(root.value)
   }
 }

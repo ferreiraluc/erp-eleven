@@ -26,6 +26,21 @@ function mount() {
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); mocks.replace.mockReset(); i18n.global.locale.value = 'pt' })
 afterEach(() => { app?.unmount(); container?.remove() })
 describe('Root session recovery and consumer ownership', () => {
+  it('keeps the same form through a network loss and reconnection in a verified tab', async () => {
+    const auth = mount()
+    const check = vi.spyOn(authAPI, 'getCurrentUser').mockResolvedValue(user)
+    await auth.ensureSession(true)
+    const input = container.querySelector<HTMLInputElement>('[data-private-form]')!
+    input.value = 'unsaved'
+    check.mockRejectedValueOnce(new AxiosError('unavailable', 'ERR_NETWORK'))
+    await auth.ensureSession(true); await nextTick()
+    expect(container.querySelector('.connection-status')).not.toBeNull()
+    expect(container.querySelector('[data-private-form]')).toBe(input)
+    await auth.ensureSession(true); await nextTick()
+    expect(container.querySelector('.connection-status')).toBeNull()
+    expect(container.querySelector('[data-private-form]')).toBe(input)
+    expect(input.value).toBe('unsaved')
+  })
   it('unmounts operational screens and navigation when entering offline consultation', async () => {
     const auth = mount()
     expect(container.querySelector('[data-private-form]')).not.toBeNull()

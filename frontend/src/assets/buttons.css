@@ -5,6 +5,22 @@
   --button-primary: #2563eb;
   --button-primary-hover: #1d4ed8;
   --button-danger: #b91c1c;
+  --control-feedback: 140ms var(--ease-interface, ease);
+}
+
+/* A native tap overlay can paint a square over a round button in a WebView.
+   Use the actual control surface, including menus teleported to body. */
+@media screen {
+  :where(button, a[href], summary, .erp-control, .erp-button) {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    transition: opacity var(--control-feedback), background-color var(--control-feedback),
+      border-color var(--control-feedback), color var(--control-feedback);
+  }
+  :where(button, a[href], summary, .erp-control):not(.erp-button, :disabled, [aria-disabled="true"], [aria-busy="true"]):active {
+    opacity: .78;
+    transition-duration: 0s;
+  }
 }
 
 :is(#app, body) .erp-button {
@@ -12,6 +28,7 @@
   --button-fg: #475569;
   --button-border: #cbd5e1;
   --button-hover: #f1f5f9;
+  --button-pressed: #e2e8f0;
   align-items: center;
   justify-content: center;
   gap: .5rem;
@@ -33,7 +50,8 @@
   box-shadow: none;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color .15s, border-color .15s, color .15s, transform .12s var(--ease-interface, ease);
+  transition: background-color var(--control-feedback), border-color var(--control-feedback),
+    color var(--control-feedback);
 }
 
 /* Kept at low specificity so mobile-only/desktop-only display rules still win. */
@@ -44,12 +62,14 @@
   --button-border: var(--button-primary);
   --button-fg: #fff;
   --button-hover: var(--button-primary-hover);
+  --button-pressed: #1e40af;
 }
 :is(#app, body) .erp-button--danger {
   --button-bg: #fff1f2;
   --button-border: #fecdd3;
   --button-fg: var(--button-danger);
   --button-hover: #ffe4e6;
+  --button-pressed: #fecdd3;
 }
 :is(#app, body) .erp-button--ghost {
   --button-bg: transparent;
@@ -76,14 +96,16 @@
   height: 16px;
   flex-shrink: 0;
 }
-:is(#app, body) .erp-button:not(:disabled):not([aria-disabled="true"]):hover {
-  background: var(--button-hover);
-  color: var(--button-fg);
-  border-color: var(--button-border);
-  box-shadow: none;
+@media (hover: hover) {
+  :is(#app, body) .erp-button:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):hover {
+    background: var(--button-hover);
+    color: var(--button-fg);
+    border-color: var(--button-border);
+    box-shadow: none;
+  }
 }
-:is(#app, body) :is(.erp-button, .erp-control):focus-visible {
-  outline: 2px solid #2563eb;
+:is(#app, body) :is(button, summary, a[href], .erp-button, .erp-control):focus-visible {
+  outline: 2px solid var(--color-focus, #2563eb);
   outline-offset: 2px;
 }
 :is(#app, body) :is(.erp-button, .erp-control):is(:disabled, [aria-disabled="true"]) {
@@ -92,7 +114,11 @@
   box-shadow: none;
 }
 @media screen {
-  :is(#app, body) .erp-button:not(:disabled):not([aria-disabled="true"]):active { transform: translateY(1px); }
+  /* Preserve component positioning transforms (clear search, image navigation). */
+  :is(#app, body) .erp-button:not(:disabled, [aria-disabled="true"], [aria-busy="true"]):active {
+    background: var(--button-pressed);
+    transition-duration: 0s;
+  }
   :is(#app, body) .erp-button[aria-busy="true"] { cursor: progress; }
   :is(#app, body) .erp-button[aria-busy="true"]::after {
     content: ""; width: 12px; height: 12px; flex: 0 0 12px;
@@ -103,9 +129,14 @@
 @keyframes erp-busy-turn { to { transform: rotate(360deg); } }
 @media (forced-colors: active) {
   :is(#app, body) .erp-button { border: 1px solid ButtonText; }
-  :is(#app, body) .erp-button:focus-visible { outline-color: Highlight; }
+  :is(#app, body) :is(button, summary, a[href], .erp-button, .erp-control):focus-visible { outline-color: Highlight; }
+  :is(#app, body) :is(button, summary, a[href], .erp-button, .erp-control):not(:disabled, [aria-disabled="true"]):active {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(#app, body) .erp-button { transition: none; transform: none !important; }
+  :is(#app, body) .erp-button { transition: none; }
   :is(#app, body) .erp-button[aria-busy="true"]::after { animation: none; }
 }

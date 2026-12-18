@@ -11,6 +11,7 @@
     --dialog-space: 20px;
     width: min(var(--dialog-width), 100%);
     max-width: 100%;
+    max-height: calc(100vh - 48px);
     max-height: calc(100dvh - 48px);
     min-width: 0;
     min-height: 0;
@@ -55,6 +56,11 @@
     letter-spacing: -.02em;
     overflow-wrap: anywhere;
   }
+  :is(#app, body) .erp-dialog__header > :where(div, span) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :is(#app, body) .erp-dialog__header [data-dialog-close] { flex-shrink: 0; }
   :is(#app, body) .erp-dialog__body {
     flex: 1 1 auto;
     min-width: 0;
@@ -63,6 +69,7 @@
     margin: 0;
     overflow: auto;
     overscroll-behavior: contain;
+    scroll-padding-block: 8px;
     scrollbar-gutter: stable;
   }
   :is(#app, body) .erp-dialog__form {
@@ -99,6 +106,8 @@
     scrollbar-width: thin;
   }
   :is(#app, body) .erp-dialog__tabs > button { flex: 1 0 auto; min-height: 40px; }
+  /* The tabs themselves scroll, so keep keyboard focus within their clip. */
+  :is(#app, body) .erp-dialog__tabs > button:focus-visible { outline-offset: -3px; }
   :is(#app, body) .erp-dialog :where(.form-group, .form-section) { min-width: 0; }
   :is(#app, body) .erp-dialog .form-group { margin-bottom: 12px; }
   :is(#app, body) .erp-dialog :is(.form-row,.form-grid) { gap: 12px; margin-bottom: 0; }
@@ -146,11 +155,15 @@
   }
 
   @media (max-width: 600px) {
-    :is(#app, body) .erp-dialog-backdrop { padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+    :is(#app, body) .erp-dialog-backdrop {
+      padding: 8px;
+      padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+    }
     :is(#app, body) .erp-dialog {
       --dialog-space: 14px;
       width: 100%;
-      max-height: calc(100dvh - 16px - env(safe-area-inset-bottom));
+      max-height: calc(100vh - 16px);
+      max-height: calc(100dvh - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
       border-radius: 16px;
     }
     :is(#app, body) .erp-dialog__header { padding-block: 10px; gap: 8px; }
@@ -165,6 +178,17 @@
     }
     :is(#app, body) .erp-dialog :is(.form-input,.form-select,.form-control) { min-height: 44px; }
     :is(#app, body) .erp-dialog .form-section { margin-bottom: 12px; padding-bottom: 12px; }
+  }
+  @media (max-height: 480px) {
+    :is(#app, body) .erp-dialog__header,
+    :is(#app, body) .erp-dialog__footer { padding-block: 6px; }
+    :is(#app, body) .erp-dialog__footer {
+      max-height: 35vh;
+      max-height: 35dvh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-padding-block: 6px;
+    }
   }
 }
 

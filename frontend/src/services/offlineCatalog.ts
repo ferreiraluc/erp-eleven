@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import axios from 'axios'
 import api from './api'
+import { isOfflineReadOnly } from './offlineAccess'
 import { storedToken, tokenIsCurrent } from './sessionStorage'
 import type { CatalogFilters } from './catalogSearch'
 import type { OfflineCatalogFacets, OfflineCatalogItem, OfflineCatalogSearchResult } from './offlineCatalogSearch'
@@ -20,7 +21,7 @@ let timer: ReturnType<typeof setTimeout> | undefined, thumbnailTimer: ReturnType
 let deletion: Promise<void> = Promise.resolve()
 const waiting = new Map<number, { resolve: (value: any) => void; reject: (reason: unknown) => void; timer: ReturnType<typeof setTimeout> }>()
 const current = () => !!context && storedToken() === context.token && tokenIsCurrent(context.token) && (!context.isCurrent || context.isCurrent())
-const online = () => navigator.onLine && document.visibilityState !== 'hidden' && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+const online = () => navigator.onLine && !isOfflineReadOnly(storedToken()) && document.visibilityState !== 'hidden' && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 function invalidateDenied(error: unknown, mine: number) {
   if (mine === epoch && current() && axios.isAxiosError(error) && [401, 403].includes(error.response?.status || 0)) {

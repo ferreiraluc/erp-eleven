@@ -32,11 +32,15 @@
     <slot name="workspaces" />
     <div v-if="pdv.pendingOrder" class="pdv-order-recovery" role="alert">
       {{ uiText('A confirmação do pedido está pendente. Confira a mesma solicitação antes de editar.') }}
-      <button class="erp-button erp-button--secondary erp-button--sm" :disabled="pdv.loading" @click="submitOrder()">{{ uiText('Conferir solicitação') }}</button>
+      <button class="erp-button erp-button--secondary erp-button--sm" :disabled="pdv.loading || auth.workingLocally" @click="submitOrder()">{{ uiText('Conferir solicitação') }}</button>
     </div>
     <div v-if="pdv.checkoutUncertain && pdv.pendingSale" class="pdv-order-recovery" role="alert">
       {{ uiText('A venda ainda não foi confirmada neste aparelho. Recupere a mesma solicitação sem duplicar.') }}
-      <button class="erp-button erp-button--secondary erp-button--sm" :disabled="pdv.loading" @click="retrySale">{{ uiText('Conferir venda') }}</button>
+      <button class="erp-button erp-button--secondary erp-button--sm" :disabled="pdv.loading || auth.workingLocally" @click="retrySale">{{ uiText('Conferir venda') }}</button>
+    </div>
+    <div v-if="pdv.localReview && !auth.workingLocally" class="pdv-order-recovery" role="status">
+      <span>{{ uiText(checkingStock ? 'Conferindo estoque…' : 'Confira os preços e os saldos do rascunho antes de finalizar.') }}</span>
+      <button class="erp-button erp-button--secondary erp-button--sm" :disabled="checkingStock || !ratesReady" @click="reviewLocalDraft">{{ uiText('Conferi os valores') }}</button>
     </div>
     <div v-if="!ratesReady" class="pdv-rates-status" role="status">
       {{ uiText(currencyStore.error ? 'Erro ao carregar taxas de câmbio' : currencyStore.currentRates ? 'Câmbio incompleto. Confira as taxas.' : 'Carregando taxas…') }}
@@ -95,7 +99,7 @@
             <div class="pdv-result-right">
               <div class="pdv-result-stock" :class="productAvailable(item) === null ? 'stock-unknown' : productAvailable(item) !== null && productAvailable(item)! <= 0 ? 'stock-out' : 'stock-ok'">
                 {{ cartText('available', { quantity: displayStock(productAvailable(item)) }) }} {{ $tr("un") }}
-                <span v-if="item.catalog_cached"> · {{ uiText('Consulta local · conferir saldo online') }}</span><span v-else-if="productAvailable(item) === null"> · {{ inventoryText('Revisar estoque') }}</span>
+                <span v-if="item.catalog_cached"> · {{ uiText(auth.workingLocally ? 'Rascunho · confira o estoque ao reconectar' : 'Consulta local · conferir saldo online') }}</span><span v-else-if="productAvailable(item) === null"> · {{ inventoryText('Revisar estoque') }}</span>
                 <SavedStockHint :item="item" />
               </div>
               <label class="pdv-stock-location" @click.stop>
@@ -110,7 +114,7 @@
                 <span class="pdv-price-orig">{{ currencyLabel(item.sale_currency) }} {{ fmtNum(catalogPrice(item.sale_price)) }}</span>
                 <span v-for="price in productEquivalents(catalogPrice(item.sale_price), item.sale_currency)" :key="price.currency" class="pdv-price-gs">≈ {{ currencyLabel(price.currency) }} {{ fmtNum(price.amount) }}</span>
               </div>
-              <button class="pdv-result-add erp-button erp-button--primary erp-button--icon" :disabled="item.catalog_cached ? barcodePending || pdv.loading : !canAddProduct(item)">{{ item.catalog_cached ? '↻' : '+' }}</button>
+              <button class="pdv-result-add erp-button erp-button--primary erp-button--icon" :disabled="item.catalog_cached && !auth.workingLocally ? barcodePending || pdv.loading : !canAddProduct(item)">{{ item.catalog_cached && !auth.workingLocally ? '↻' : '+' }}</button>
             </div>
           </div>
           <div v-if="scannedProduct" class="pdv-related-footer">
@@ -123,6 +127,7 @@
           </div>
         </div>
 
+        <p v-else-if="auth.workingLocally && !loadingSearch" class="pdv-search-hint">{{ uiText('Sem resultados na cópia local. Confira os filtros ou reconecte.') }}</p>
         <div v-else-if="!searchQuery && !loadingSearch && !searchError" class="pdv-search-hint">
           <div class="pdv-search-hint-icon">🔍</div>
           <p>{{ $tr("Digite o nome, SKU ou escaneie o código de barras para adicionar produtos") }}</p>
@@ -603,7 +608,9 @@ const invalidNoncashChange = computed(() => payTroco.value > cashPaid.value + 0.
 const remainingInCurrency = computed(() =>
   validRate.value ? payRemaining.value / Number(newRate.value) : 0
 )
-const canConfirmPayment = computed(() => !invalidDiscount.value && !customerBusy.value && !barcodePending.value && !invalidNoncashChange.value && payTotalPaid.value >= pdv.total && (localPayments.value.length > 0 || !!pdv.order?.paid_gs) && (!localPayments.value.some(p => p.method === 'fiado') || pdv.mode === 'sale' && !!pdv.clienteId))
+const checkingStock = ref(false)
+const blockedDraft = computed(() => auth.workingLocally || pdv.localReview || checkingStock.value)
+const canConfirmPayment = computed(() => !blockedDraft.value && !invalidDiscount.value && !customerBusy.value && !barcodePending.value && !invalidNoncashChange.value && payTotalPaid.value >= pdv.total && (localPayments.value.length > 0 || !!pdv.order?.paid_gs) && (!localPayments.value.some(p => p.method === 'fiado') || pdv.mode === 'sale' && !!pdv.clienteId))
 
 function fillTotal() {
   if (!restorePaymentRate()) return
@@ -700,6 +707,7 @@ function onSearchInput() {
   if (!searchQuery.value.trim()) { loadingSearch.value = false; if (!recentProducts.value.length) void doSearch(); return }
   loadingSearch.value = true
   const request = searchGeneration
+  if (auth.workingLocally) { void doSearch(request); return }
   previewDeviceSearch(request, searchQuery.value.trim())
   searchTimer = setTimeout(() => doSearch(request), 280)
 }
@@ -714,8 +722,19 @@ async function doSearch(preparedRequest?: number) {
   if (preparedRequest === undefined) invalidateProductSearch()
   else if (preparedRequest !== searchGeneration) return
   const request = searchGeneration, query = searchQuery.value.trim()
-  searchController = new AbortController()
   loadingSearch.value = true; searchError.value = false
+  if (auth.workingLocally) {
+    try {
+      await prepareCatalogIndex(auth.user?.id)
+      const rows = await searchDeviceCatalog(query, { status: 'active', sort_by: query ? undefined : 'created_at' })
+      if (disposed || request !== searchGeneration || !auth.workingLocally) return
+      if (query) searchResults.value = rows
+      else recentProducts.value = rows.slice(0, 8)
+    } catch { if (request === searchGeneration) searchError.value = true }
+    finally { if (request === searchGeneration) loadingSearch.value = false }
+    return
+  }
+  searchController = new AbortController()
   if (preparedRequest === undefined) previewDeviceSearch(request, query)
   try {
     const res = await inventoryAPI.getItems({ search: query || undefined, page_size: query ? 20 : 8, status: 'active', sort_by: query ? undefined : 'created_at', include_images: false }, searchController.signal)
@@ -739,12 +758,22 @@ function clearSearch() {
 
 // ── Cart ──────────────────────────────────────────────────────────────────────
 function productLocation(item: InventoryItem): StockLocation {
+  if (!selectedLocations[item.id] && item.catalog_saved_stock && auth.workingLocally) {
+    const { loja, deposito } = item.catalog_saved_stock
+    return loja <= 0 && deposito > 0 ? 'deposito' : 'loja'
+  }
   return selectedLocations[item.id] || ((availableStock(item, 'loja') ?? 0) > 0 ? 'loja' : (availableStock(item, 'deposito') ?? 0) > 0 ? 'deposito' : 'loja')
 }
 function productAvailable(item: InventoryItem) { if(item.catalog_cached)return null; return pdv.availableStock(item.id, productLocation(item)) }
-function canAddProduct(item: InventoryItem) { const available = productAvailable(item); return catalogPrice(item.sale_price) !== null && ratesReady.value && getRate(item.sale_currency) > 0 && !pdv.loading && !pdv.checkoutUncertain && available !== null && (available >= 1 || pdv.canSellWithoutStock(item.id, productLocation(item))) }
+function canAddProduct(item: InventoryItem) {
+  if (catalogPrice(item.sale_price) === null || !ratesReady.value || !(getRate(item.sale_currency) > 0) || pdv.loading || pdv.checkoutUncertain) return false
+  if (auth.workingLocally) return item.is_active
+  const available = productAvailable(item)
+  return available !== null && (available >= 1 || pdv.canSellWithoutStock(item.id, productLocation(item)))
+}
 function canIncrease(item: CartItem) {
   if (item.is_avulso) return item.quantity + 1 <= 9_999_999.999
+  if (auth.workingLocally) return item.quantity + 1 <= 9_999_999
   const available = item.item_id ? pdv.availableStock(item.item_id, item.location, item.id) : null
   return available !== null && item.quantity + 1 <= 9_999_999 && (item.quantity + 1 <= available || !!item.item_id && pdv.canSellWithoutStock(item.item_id, item.location))
 }
@@ -785,7 +814,8 @@ function removeCartItem(id: string) {
   pdv.removeItem(id); delete quantityDrafts[id]; delete quantityErrors[id]
 }
 async function addToCart(item: InventoryItem) {
-  if(item.catalog_cached) {
+  if (auth.workingLocally && !canAddProduct(item)) return
+  if(item.catalog_cached && !auth.workingLocally) {
     if(barcodePending.value || pdv.loading || pdv.checkoutUncertain)return
     const request=searchGeneration
     barcodePending.value=true
@@ -808,8 +838,9 @@ async function addToCart(item: InventoryItem) {
     if (price === null) throw new PdvCartError('invalidPrice')
     const saleCurrency = item.sale_currency || 'PYG'
     const rate = getRate(saleCurrency)
+    if (!(rate > 0) || !Number.isFinite(rate)) throw new PdvCartError('invalidPrice')
     const priceGs = Math.round(price * rate)
-    if (!confirmStockException(item.id, item.name, productLocation(item), 1)) return
+    if (!auth.workingLocally && !confirmStockException(item.id, item.name, productLocation(item), 1)) return
     // Lookups already stored the latest stock. A cached recent card must not replace it.
     pdv.addItem({
       item_id: item.id,
@@ -830,7 +861,7 @@ async function addToCart(item: InventoryItem) {
       location: productLocation(item),
     })
     showToast(uiText(`{0} adicionado`,{0:item.name}))
-    if (choosingBarcodeMatch) showScannedProduct(item)
+    if (choosingBarcodeMatch && !auth.workingLocally) showScannedProduct(item)
   } catch (error) { checkoutError.value = error; showToast(cartErrorText(error), 'error') }
 }
 function openAvulso(prefill?: string) { avulsoCode.value = prefill || null; showAvulso.value = true }
@@ -861,6 +892,15 @@ async function onBarcodeDetected(code: string) {
   searchQuery.value = code; searchResults.value = []; searchError.value = false
   loadingSearch.value = true; barcodePending.value = true
   try {
+    if (auth.workingLocally) {
+      await doSearch(request)
+      if (disposed || request !== searchGeneration || !auth.workingLocally) return
+      const normalized = code.trim().toUpperCase()
+      const [match] = searchResults.value
+      if (/^INV-[A-Z0-9]{6}$/.test(normalized) && searchResults.value.length === 1 &&
+          match.inventory_code?.toUpperCase() === normalized) await addToCart(match)
+      return
+    }
     const results = await inventoryAPI.getByBarcode(code, false)
     if (disposed || request !== searchGeneration) return
     pdv.rememberStock(results)
@@ -933,7 +973,7 @@ async function confirmPayment() {
   }
 }
 
-const canSaveOrder = computed(() => pdv.cart.length > 0 && pdv.cart.length <= 200 && !pdv.loading && !pdv.pendingOrder && !pdv.checkoutUncertain &&
+const canSaveOrder = computed(() => !blockedDraft.value && pdv.cart.length > 0 && pdv.cart.length <= 200 && !pdv.loading && !pdv.pendingOrder && !pdv.checkoutUncertain &&
   !invalidQuantityDraft.value && !invalidPriceDraft.value && !invalidDiscount.value && !customerBusy.value && !barcodePending.value && ratesReady.value &&
   (pdv.mode !== 'reserved' || !!pdv.clienteId && payTotalPaid.value <= pdv.total && localPayments.value.every(payment => payment.method !== 'fiado')) && pdv.total >= (pdv.order?.paid_gs || 0))
 
@@ -953,7 +993,7 @@ watch([mobileTab, newMethod, newAmount, newRate, newReference, cardFeeEnabled, i
     invalidDiscountDraft: invalidDiscountDraft.value, quantityDrafts: { ...quantityDrafts }, priceErrors: { ...priceErrors } }
 }, { flush: 'sync' })
 async function submitOrder(action?: 'save' | 'checkout') {
-  if (pdv.loading || pdv.checkoutUncertain) return
+  if (auth.workingLocally || pdv.loading || pdv.checkoutUncertain) return
   if (!pdv.pendingOrder && (!action || action === 'save' && !canSaveOrder.value || action === 'checkout' && !canConfirmPayment.value)) return
   const mode = pdv.mode === 'reserved' ? 'reserved' : 'quote'
   const payload: OrderComposition | undefined = action ? {
@@ -1004,6 +1044,7 @@ function confirmReloadOrder() {
   if (confirm(uiText('Carregar o pedido salvo e descartar as alterações deste atendimento?'))) void reloadSavedOrder()
 }
 async function retrySale() {
+  if (auth.workingLocally) return
   try {
     const sale = await pdv.retrySale()
     if (disposed || pdv.lastSale?.id !== sale.id) return
@@ -1030,12 +1071,36 @@ onMounted(() => {
   // Read the shared rates; network completion updates the reactive defaults.
   if (typeof pdv.uiDraft.newRate !== 'number') newRate.value = defaultRate(newCurrency.value)
   else restorePaymentRate()
+  void refreshCartStock()
+})
+let stockRequest = 0
+async function refreshCartStock() {
+  const request = ++stockRequest
   const ids = [...new Set(pdv.cart.map(line => line.item_id).filter((id): id is string => !!id))]
-  if (ids.length && !pdv.pendingOrder && !pdv.checkoutUncertain) {
-    pdv.forgetStock()
-    void inventoryAPI.getAvailability(ids).then(items => { if (!disposed) pdv.rememberStock(items) })
-      .catch(() => { if (!disposed) showToast(uiText('Não foi possível confirmar o saldo. Tente novamente online.'), 'error') })
-  }
+  checkingStock.value = false
+  if (auth.workingLocally || !ids.length || pdv.pendingOrder || pdv.checkoutUncertain) return
+  pdv.forgetStock()
+  checkingStock.value = true
+  try {
+    const items = await inventoryAPI.getAvailability(ids)
+    if (!disposed && request === stockRequest && !auth.workingLocally) pdv.rememberStock(items)
+  } catch {
+    if (!disposed && request === stockRequest) showToast(uiText('Não foi possível confirmar o saldo. Tente novamente online.'), 'error')
+  } finally { if (request === stockRequest) checkingStock.value = false }
+}
+function reviewLocalDraft() {
+  if (auth.workingLocally || checkingStock.value || !pdv.localReview) return
+  try {
+    for (const line of pdv.cart) {
+      if (line.item_id && pdv.mode !== 'quote' && !confirmStockException(line.item_id, line.item_name, line.location, line.quantity, line.id)) return
+    }
+    pdv.reviewDraft()
+  } catch (error) { showToast(cartErrorText(error), 'error'); void refreshCartStock() }
+}
+watch(() => auth.workingLocally, () => {
+  recentProducts.value = []; searchResults.value = []
+  void doSearch()
+  void refreshCartStock()
 })
 onUnmounted(() => { disposed = true; searchGeneration++; searchController?.abort(); relatedController?.abort(); document.removeEventListener('keydown', onKeydown); clearTimeout(toastTimer); clearTimeout(searchTimer) })
 </script>

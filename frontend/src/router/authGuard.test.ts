@@ -13,6 +13,22 @@ function fixture() {
 }
 beforeEach(() => { clearSession(); saveToken('first') })
 describe('Authentication navigation guard ownership', () => {
+  it('lets a verified warm operator navigate to drafts and stock only with their existing scope', async () => {
+    const { router, auth } = fixture()
+    Object.assign(auth, { status: 'offline', workingLocally: true })
+    vi.mocked(auth.ensureSession).mockResolvedValue(false)
+    for (const path of ['/inventory', '/pdv', '/dashboard']) {
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe(path)
+    }
+    for (const path of ['/usuarios', '/pdv?pedido_id=123', '/inventory/labels']) {
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe('/dashboard')
+    }
+    Object.assign(auth, { isReseller: true })
+    await router.push('/pdv')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
   it('restricts offline identity to the read-only catalog regardless of requested route', async () => {
     const { router, auth } = fixture()
     auth.status = 'offline'

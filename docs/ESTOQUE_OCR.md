@@ -1568,7 +1568,13 @@ O APK/iOS preparado usa um snapshot próprio, `eleven-offline-catalog-v1`, para 
 tela **Consulta offline**. O índice anterior continua no navegador; no aplicativo,
 `catalogIndex` delega ao novo worker, sem manter dois catálogos completos na RAM.
 Nos fluxos online de Estoque/PDV, resultados locais continuam provisórios e exigem
-confirmação do servidor antes de agir. A tela offline permite somente consultar.
+confirmação do servidor antes de agir. A tela de consulta exclusiva é usada ao reabrir o app sem rede. Com a
+sessão verificada ainda em memória, a listagem habitual consulta o índice em
+páginas de 50 itens. O saldo corresponde à última cópia. Reservas e alterações
+de produto exigem conexão. O código interno exato tem índice próprio e preserva
+todos os candidatos quando há duplicidade. As páginas HTTP a partir de 4 KiB
+usam gzip se o cliente aceitar e a compressão reduzir o tamanho. O cache
+HTTP continua proibido para essas respostas autenticadas.
 
 `GET /api/inventory/offline-catalog` entrega páginas por ID de até 500 produtos:
 identificação, atributos, descrição de até 512 caracteres, preço/moeda de venda,
@@ -1626,6 +1632,14 @@ ocuparam 30.466.773 bytes serializados e a carga/reabertura/verificações levar
 
 
 ## Leitor de câmera compartilhado com o PDV
+
+No navegador, abrir o leitor inicia em paralelo a busca de câmeras e o
+carregamento do decodificador. Se o navegador demorar mais de 300 ms para
+listar as câmeras, o leitor solicita a traseira assim que o decodificador
+estiver disponível. O limite se aplica só à descoberta de lentes. A permissão
+continua sob controle do usuário. O leitor consulta as câmeras novamente
+após a permissão quando a lista inicial estiver incompleta ou mostrar apenas
+uma lente. Uma resposta tardia não troca a câmera escolhida manualmente.
 
 O leitor pede resolução ideal 1280×720, aumenta a área de leitura e verifica até
 15 quadros por segundo, mantendo QR e códigos de barras. Câmeras traseiras físicas

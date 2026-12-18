@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+& (Join-Path $PSScriptRoot 'FilaA4.Tests.ps1')
 $source = Split-Path $PSScriptRoot -Parent
 . (Join-Path $source 'Documentos.ps1')
 . (Join-Path $source 'Impressao.ps1')

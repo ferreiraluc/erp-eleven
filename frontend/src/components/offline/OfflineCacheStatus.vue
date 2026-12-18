@@ -1,7 +1,9 @@
 <template>
-  <section class="offline-cache-status" :aria-label="t('Consulta offline', 'Consulta sin conexión', 'Offline catalog')">
+  <details class="catalog-copy">
+    <summary>{{ t('Dados salvos neste aparelho', 'Datos guardados en este dispositivo', 'Data on this device') }} · {{ state.count.toLocaleString() }}</summary>
+    <div class="offline-cache-status">
     <div>
-      <strong>{{ t('Consulta offline', 'Consulta sin conexión', 'Offline catalog') }}</strong>
+
       <p v-if="!state.supported">{{ t('Armazenamento indisponível neste aparelho.', 'Almacenamiento no disponible en este dispositivo.', 'Storage is unavailable on this device.') }}</p>
       <p v-else-if="state.loading" role="status">{{ t('Atualizando a cópia salva…', 'Actualizando la copia guardada…', 'Updating the saved copy…') }}</p>
       <p v-else-if="state.syncedAt">
@@ -14,7 +16,8 @@
     <button v-if="state.supported" class="erp-button erp-button--secondary erp-button--sm" :disabled="state.loading || preparing" @click="refresh">
       {{ t('Atualizar', 'Actualizar', 'Refresh') }}
     </button>
-  </section>
+    </div>
+  </details>
 </template>
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
@@ -37,6 +40,8 @@ async function refresh() {
 }
 </script>
 <style scoped>
+.catalog-copy {max-width:48rem;margin:0 auto;padding:1rem;color:#475569;font-size:.8rem}
+.catalog-copy summary {cursor:pointer}
 .offline-cache-status { display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1200px;margin:12px auto 24px;padding:16px 20px;border:1px solid var(--color-border,#e2e8f0);border-radius:16px;background:var(--color-surface,#fff);font-size:13px; }
 .offline-cache-status p { margin:4px 0 0;color:#64748b;line-height:1.5; }
 .offline-cache-status button { flex-shrink:0; }

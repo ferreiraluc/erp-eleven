@@ -69,8 +69,38 @@ export function searchable(row: CatalogRow) {
   return { row, text, words: text.split(/[^a-z0-9]+/).filter(Boolean), compact: compact(text) }
 }
 export type Searchable = ReturnType<typeof searchable>
+const internalQr = /^INV-[A-Z0-9]{6}$/i
+export type CatalogSearchIndex = {
+  entries: Searchable[]
+  byCode: ReadonlyMap<string, Searchable | Searchable[]>
+}
+
+/** One in-memory lookup per generation. Only duplicate codes need a bucket. */
+export function buildCatalogIndex(rows: CatalogRow[]): CatalogSearchIndex {
+  const byCode = new Map<string, Searchable | Searchable[]>()
+  const entries = rows.map(row => {
+    const entry = searchable(row)
+    if (row.inventory_code && internalQr.test(row.inventory_code)) {
+      const code = row.inventory_code.toUpperCase()
+      const previous = byCode.get(code)
+      if (!previous) byCode.set(code, entry)
+      else if (Array.isArray(previous)) previous.push(entry)
+      else byCode.set(code, [previous, entry])
+    }
+    return entry
+  })
+  return { entries, byCode }
+}
+
+function candidates(index: CatalogSearchIndex | Searchable[], code: string) {
+  if (Array.isArray(index)) return index
+  if (!code) return index.entries
+  const hit = index.byCode.get(code)
+  return hit ? (Array.isArray(hit) ? hit : [hit]) : []
+}
+
 export function searchCatalog(
-  index: Searchable[],
+  index: CatalogSearchIndex | Searchable[],
   query: string,
   filters: CatalogFilters = {},
   limit = 50,
@@ -82,14 +112,14 @@ export function searchCatalog(
     (filters.status && !['active', 'inactive'].includes(String(filters.status)))
   )
     return []
-  const q = key(query.trim()),
-    terms = q
+  const trimmed = query.trim()
+  const exactQr = internalQr.test(trimmed) ? trimmed.toUpperCase() : ''
+  const terms = exactQr ? [] : key(trimmed)
       .replace(/\b([a-z]{1,3})[\s-]+(\d{2,})\b/g, '$1$2')
       .split(/\s+/)
       .filter(Boolean)
-  const exactQr = /^INV-[A-Z0-9]{6}$/i.test(query.trim())
   const matches: { entry: Searchable; rank: number }[] = []
-  for (const entry of index) {
+  for (const entry of candidates(index, exactQr)) {
     const r = entry.row
     if (
       (filters.status === 'active' && !r.is_active) ||
@@ -111,7 +141,7 @@ export function searchCatalog(
     if (filters.location && !key(r.location || '').includes(key(String(filters.location)))) continue
     let rank = 0
     if (exactQr) {
-      if (r.inventory_code?.toUpperCase() !== query.trim().toUpperCase()) continue
+      if (r.inventory_code?.toUpperCase() !== exactQr) continue
       rank = -10
     } else {
       let found = true

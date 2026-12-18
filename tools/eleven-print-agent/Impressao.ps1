@@ -6,7 +6,68 @@ if ($MyInvocation.InvocationName -ne '.') {
     Read-Host 'Pressione Enter para fechar'
     return
 }
-$script:AgentVersion = '2026.12.01.1'
+$script:AgentVersion = '2026.12.17.1'
+
+function Get-DocumentRendererCommand([string]$helper, [string]$pdf, [string]$printerName, [Guid]$jobId) {
+    # -EncodedCommand normally turns any nonzero script exit into 1. Keep the
+    # explicit pre-dispatch code 20 distinct from a possible in-flight failure.
+    $command = '$ErrorActionPreference = "Stop"; $LASTEXITCODE = 21; '
+    $command += "& '" + $helper.Replace("'", "''") + "' -Pdf '" + $pdf.Replace("'", "''") + "' -Printer '" + $printerName.Replace("'", "''") + "' -JobId '" + $jobId.ToString() + "'"
+    $command += '; exit $LASTEXITCODE'
+    return [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+}
+
+# The documents agent must never call the driver on the polling thread. A
+# wedged driver can block even querying the queue. Polling is read-only. The
+# manual HP action also runs in a bounded helper and requires confirmation.
+function Invoke-DocumentQueueProbe([string]$printerName, [int]$timeoutMs = 15000, [string]$resumeConfirmation = '') {
+    $probe = New-Object Diagnostics.Process
+    try {
+        $encodedName = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($printerName))
+        $helper = Join-Path $PSScriptRoot 'Documentos.ps1'
+        $probe.StartInfo.FileName = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+        $probe.StartInfo.Arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $helper + '" -InspectQueue ' + $encodedName
+        if ($resumeConfirmation -ceq 'RETOMAR') { $probe.StartInfo.Arguments += ' -ResumeConfirmation RETOMAR' }
+        $probe.StartInfo.UseShellExecute = $false
+        $probe.StartInfo.CreateNoWindow = $true
+        if (-not $probe.Start()) { return 47 }
+        if (-not $probe.WaitForExit($timeoutMs)) {
+            try { $probe.Kill(); $null = $probe.WaitForExit(2000) } catch {}
+            return 48
+        }
+        return $probe.get_ExitCode()
+    } catch { return 47 }
+    finally { $probe.Dispose() }
+}
+
+# Only a positive success sentinel releases a document. Ordinary PowerShell
+# startup failures (including exit 0 without executing the check) fail closed.
+function Get-DocumentQueueCondition([int]$result) {
+    switch ($result) {
+        40 { return @{ code='queue_ready'; hint='Fila disponivel.' } }
+        41 { return @{ code='queue_busy'; hint='Ha documento em andamento na fila A4. Aguarde. Se nao sair papel, abra o atalho Eleven Diagnostico A4.' } }
+        42 { return @{ code='queue_offline'; hint='Impressora A4 offline. Verifique energia, cabo e modo offline do Windows.' } }
+        43 { return @{ code='queue_paper'; hint='Confira o papel A4, atolamento, bandeja e tampa da impressora.' } }
+        44 { return @{ code='queue_paused'; hint='Fila A4 pausada. Confira os documentos na fila e abra Eleven Diagnostico A4 para retomar a HP.' } }
+        45 { return @{ code='queue_error'; hint='O Windows sinalizou erro na impressora ou em um documento A4. Abra Eleven Diagnostico A4 e confira a fila.' } }
+        46 { return @{ code='spooler_stopped'; hint='Servico de impressao do Windows indisponivel. Acione o suporte. O agente nao altera o servico.' } }
+        48 { return @{ code='queue_timeout'; hint='A consulta ao spooler travou. Abra Eleven Diagnostico A4. A consulta foi interrompida sem limpar a fila.' } }
+        49 { return @{ code='queue_missing'; hint='Fila A4 nao instalada. Confira o driver e a selecao no Instalar.cmd.' } }
+        50 { return @{ code='document_paused'; hint='Documento pausado. Confira e retome somente o documento desejado na fila A4.' } }
+        default { return @{ code='queue_check_failed'; hint='Falha ao consultar a fila A4. Confira a impressora e o acesso do usuario no Windows.' } }
+    }
+}
+
+function Assert-DocumentQueueReady([string]$printerName,
+    [scriptblock]$inspect = { param($name); Invoke-DocumentQueueProbe $name }) {
+    $script:stage = 'queue_check'
+    $result = & $inspect $printerName
+    if ($result -isnot [int]) { $result = 47 }
+    if ($result -eq 40) { return }
+    $exception = New-Object InvalidOperationException 'Fila A4 indisponivel.'
+    $exception.Data['ElevenQueueCode'] = $result
+    throw $exception
+}
 
 function Save-Journal($path, $item) {
     $tmp = "$path.tmp"
@@ -217,7 +278,7 @@ function Assert-RendererStopped($record) {
 }
 
 function Get-AgentPauseDiagnostic($failure, [string]$stage, $record) {
-    $stages = @('connect', 'journal_read', 'journal_write', 'renderer_check', 'resume_job', 'acknowledge', 'claim', 'process_job', 'cleanup')
+    $stages = @('connect', 'journal_read', 'journal_write', 'renderer_check', 'queue_check', 'resume_job', 'acknowledge', 'claim', 'process_job', 'cleanup')
     if ($stage -notin $stages) { $stage = 'unknown' }
     $status = 0; $rendererActive = $false; $windowsError = 0; $preparationCode = ''; $exception = $failure.Exception
     # Read only typed metadata: never expose HTTP bodies, headers, token, document
@@ -232,7 +293,11 @@ function Get-AgentPauseDiagnostic($failure, [string]$stage, $record) {
         $exception = $exception.InnerException
     }
     $code = 'agent_error'; $hint = 'Envie este diagnostico ao suporte. Nao apague journal nem solicite outra copia sem conferir o papel.'
-    if ($rendererActive) { $code = 'renderer_active'; $hint = 'Um processo de impressao deste trabalho ainda esta ativo. Confira o processo e a fila do Windows antes de outra copia.' }
+    if ($stage -eq 'queue_check') {
+        $condition = Get-DocumentQueueCondition $failure.Exception.Data['ElevenQueueCode']
+        $code = $condition.code; $hint = $condition.hint
+    }
+    elseif ($rendererActive) { $code = 'renderer_active'; $hint = 'Um processo de impressao deste trabalho ainda esta ativo. Confira o processo e a fila do Windows antes de outra copia.' }
     elseif ($stage -eq 'renderer_check') {
         $code = 'renderer_check_failed'
         $hint = if ($windowsError -eq 5) { 'O Windows negou acesso ao processo anterior. Nenhum processo foi encerrado. Confira a fila e envie o diagnostico; nao apague o diario.' }
@@ -252,14 +317,15 @@ function Get-AgentPauseDiagnostic($failure, [string]$stage, $record) {
     $processId = 0
     if ($record) { [int]::TryParse([string]$record.process_id, [ref]$processId) | Out-Null }
     $errorType = if ($failure.Exception) { $failure.Exception.GetType().Name } else { 'Unknown' }
-    return @{ code=$code; hint=$hint; stage=$stage; http=$status; job=$jobId; process_id=[Math]::Max(0,$processId); windows_error=[Math]::Max(0,$windowsError); error_type=$errorType; agent_version=$script:AgentVersion }
+    $delay = if ($code -eq 'queue_busy') { 3 } else { 30 }
+    return @{ code=$code; hint=$hint; stage=$stage; http=$status; job=$jobId; process_id=[Math]::Max(0,$processId); windows_error=[Math]::Max(0,$windowsError); error_type=$errorType; agent_version=$script:AgentVersion; retry_seconds=$delay }
 }
 
 function Write-AgentPause($folder, $diagnostic) {
     $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') Fila pausada [$($diagnostic.code)] | etapa=$($diagnostic.stage) | HTTP=$($diagnostic.http) | trabalho=$($diagnostic.job) | PID=$($diagnostic.process_id) | Windows=$($diagnostic.windows_error) | erro=$($diagnostic.error_type) | agente=$($diagnostic.agent_version)"
     Write-Host $line
     Write-Host $diagnostic.hint
-    Write-Host 'Nova verificacao em 30 segundos. Nenhum trabalho enviado sera reimpresso automaticamente.'
+    Write-Host "Nova verificacao em $($diagnostic.retry_seconds) segundos. Nenhum trabalho enviado sera reimpresso automaticamente."
     try {
         $path = Join-Path $folder 'agente-diagnostico.log'
         if ((Test-Path -LiteralPath $path) -and (Get-Item -LiteralPath $path).Length -ge 65536) {

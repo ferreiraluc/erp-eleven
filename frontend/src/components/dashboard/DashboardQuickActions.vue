@@ -1,7 +1,7 @@
 <template>
   <nav
     class="quick-strip"
-    :class="{ 'quick-strip--primary': primaryOnly }"
+    :class="{ 'quick-strip--primary': primaryOnly, 'quick-strip--saved': authStore.workingLocally }"
     :aria-label="uiText('Ações Rápidas')"
   >
     <button
@@ -125,6 +125,7 @@ const actions = [
 const visibleActions = computed(() =>
   actions
     .filter((action) => {
+      if (authStore.workingLocally && !['/pdv', '/inventory'].includes(action.path)) return false
       if (authStore.isReseller && !resellerCanVisit(action.path)) return false
       if (props.primaryOnly && !primaryPaths.includes(action.path)) return false
       if (action.access === 'manager')
@@ -155,15 +156,19 @@ const visibleActions = computed(() =>
   border-radius: 0.625rem;
   cursor: pointer;
   gap: 0.375rem;
-  transition: all 0.15s;
+  transition: background-color var(--control-feedback), box-shadow var(--control-feedback),
+    opacity var(--control-feedback);
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.2;
 }
-.quick-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+@media (hover: hover) {
+  .quick-btn:hover {
+    background: var(--quick-hover);
+    box-shadow: 0 2px 8px rgb(15 23 42 / 8%);
+  }
 }
+.quick-btn:active { background: var(--quick-hover); opacity: 1; transition-duration: 0s; }
 
 .quick-btn-icon {
   width: 2.125rem;
@@ -182,52 +187,38 @@ const visibleActions = computed(() =>
 
 .q-primary {
   background: #eff6ff;
-  color: #2563eb;
-}
-.q-primary:hover {
-  background: #dbeafe;
+  color: #1d4ed8;
+  --quick-hover: #dbeafe;
 }
 .q-orange {
   background: #fff7ed;
-  color: #ea580c;
-}
-.q-orange:hover {
-  background: #fed7aa;
+  color: #9a3412;
+  --quick-hover: #ffedd5;
 }
 .q-green {
   background: #f0fdf4;
-  color: #16a34a;
-}
-.q-green:hover {
-  background: #dcfce7;
+  color: #166534;
+  --quick-hover: #dcfce7;
 }
 .q-purple {
   background: #faf5ff;
-  color: #9333ea;
-}
-.q-purple:hover {
-  background: #f3e8ff;
+  color: #7e22ce;
+  --quick-hover: #f3e8ff;
 }
 .q-teal {
   background: #f0fdfa;
-  color: #0d9488;
-}
-.q-teal:hover {
-  background: #ccfbf1;
+  color: #115e59;
+  --quick-hover: #ccfbf1;
 }
 .q-indigo {
   background: #eef2ff;
   color: #4338ca;
-}
-.q-indigo:hover {
-  background: #e0e7ff;
+  --quick-hover: #e0e7ff;
 }
 .q-amber {
   background: #fffbeb;
-  color: #d97706;
-}
-.q-amber:hover {
-  background: #fef3c7;
+  color: #92400e;
+  --quick-hover: #fef3c7;
 }
 
 .quick-btn {
@@ -259,4 +250,5 @@ const visibleActions = computed(() =>
     min-height: 5rem;
   }
 }
+.quick-strip.quick-strip--saved { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
 </style>

@@ -18,12 +18,18 @@
   border-radius: var(--radius-control, 10px);
   background: #f9fafb;
   color: #475569;
-  transition: border-color 0.15s;
+  transition: background-color var(--control-feedback), border-color var(--control-feedback),
+    box-shadow var(--control-feedback);
 }
-.erp-dropdown__control:focus-within,
 .erp-dropdown__control.is-open {
-  border-color: #9ca3af;
-  box-shadow: 0 0 0 2px #2563eb14;
+  border-color: #93b4ee;
+  background: #f4f8ff;
+  box-shadow: 0 0 0 2px #2563eb12;
+}
+@media (hover: hover) {
+  .erp-dropdown__control:where(:not(.is-open, .is-invalid):has(> button:enabled:hover)) {
+    border-color: #94a3b8;
+  }
 }
 .erp-dropdown__control.is-invalid {
   border-color: #dc2626;
@@ -71,8 +77,15 @@
   flex: 0 0 38px;
   min-height: 40px;
   padding: 6px;
+  border-radius: inherit;
   color: inherit;
   cursor: pointer;
+}
+:is(#app, body) .erp-dropdown__control :is(.erp-dropdown__value, .erp-dropdown__arrow):enabled:active {
+  /* Match the control's rounded border even when pressed over an icon. */
+  background: rgb(37 99 235 / 10%) !important;
+  opacity: 1;
+  transition-duration: 0s;
 }
 .erp-dropdown__arrow svg,
 .erp-dropdown__chevron {
@@ -111,7 +124,15 @@
   right: 7px;
 }
 .erp-dropdown--pill .erp-dropdown__control {
-  border-radius: 24px;
+  border-radius: 999px;
+}
+@media (max-width: 600px) {
+  :is(#app, body) .erp-dropdown--compact.erp-dropdown--pill .erp-dropdown__value {
+    padding-inline: 5px 18px !important;
+    gap: 3px;
+    font-size: clamp(.7rem, 3.1vw, .75rem);
+  }
+  .erp-dropdown--compact.erp-dropdown--pill .erp-dropdown__chevron { right: 5px; }
 }
 body .erp-dropdown__menu {
   position: fixed;
@@ -153,12 +174,21 @@ body .erp-dropdown__options > button {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-body .erp-dropdown__options > button:hover,
+@media (hover: hover) {
+  body .erp-dropdown__options > button:where(:enabled):hover { background: #f1f5f9; }
+}
 body .erp-dropdown__options > button:focus-visible,
 body .erp-dropdown__options > button.active {
   background: #eff6ff;
-  color: #2563eb;
-  outline: none;
+  color: #1d4ed8;
+}
+:is(#app, body) .erp-dropdown__options > button:focus-visible {
+  outline-offset: -2px;
+}
+body .erp-dropdown__options > button:enabled:active {
+  background: #dbeafe;
+  opacity: 1;
+  transition-duration: 0s;
 }
 body .erp-dropdown__options > button:disabled {
   opacity: 0.45;

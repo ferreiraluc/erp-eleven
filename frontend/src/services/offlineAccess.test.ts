@@ -15,7 +15,7 @@ beforeEach(() => {
 afterEach(() => { api.defaults.adapter = originalAdapter; setOfflineReadOnly(null) })
 
 describe('Offline read-only request boundary', () => {
-  it.each(['post', 'put', 'patch', 'delete'])('blocks %s before any network adapter or stale UI handler can mutate data', async method => {
+  it.each(['get', 'head', 'post', 'put', 'patch', 'delete'])('blocks %s before any network adapter or stale UI handler can mutate data', async method => {
     await expect(api.request({ method, url: '/api/inventory/items/synthetic', data: { stock: 10 } }))
       .rejects.toMatchObject({ code: 'ERR_OFFLINE_READ_ONLY' })
     expect(adapter).not.toHaveBeenCalled()

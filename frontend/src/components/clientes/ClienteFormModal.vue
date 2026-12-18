@@ -13,8 +13,19 @@
 
       <form @submit.prevent="handleSubmit" class="modal-body erp-dialog__form">
 
-        <!-- Dados básicos -->
-        <div class="erp-dialog__body"><div class="form-section">
+        <div class="erp-dialog__body">
+        <div v-if="canPaste" class="form-section form-group">
+          <label for="customer-form-address">{{ documentText('pasteLabel') }}</label>
+          <textarea id="customer-form-address" v-model="form.endereco" rows="2" class="form-textarea quick-address"
+            :disabled="submitting" :placeholder="documentText('pasteHint')" aria-describedby="customer-paste-feedback"
+            @paste="onAddressPaste"></textarea>
+          <div id="customer-paste-feedback" role="status" class="paste-feedback">
+            <span v-if="pasteStatus" :class="{ warning: pasteStatus !== 'pasteReady' }">{{ documentText(pasteStatus) }}</span>
+            <button v-if="beforePaste" type="button" class="erp-button erp-button--ghost erp-button--sm"
+              :disabled="submitting" @click="undoPaste">{{ documentText('pasteUndo') }}</button>
+          </div>
+        </div>
+        <div class="form-section">
           <h3 class="section-title">{{ uiText(`Dados do Cliente`) }}</h3>
           <fieldset :disabled="submitting" class="form-grid">
             <div class="form-group span-2">
@@ -37,9 +48,9 @@
               <span id="customer-phone-hint" class="field-hint">{{ documentText('phoneHelp') }}</span>
               <span v-if="normalizedPhone" id="customer-phone-preview" class="phone-preview">{{ documentText('phonePreview', { phone: normalizedPhone }) }}</span>
             </div>
-            <div v-if="!quick" class="form-group">
-              <label>{{ uiText(`E-mail`) }}</label>
-              <input v-model="form.email" type="email" placeholder="cliente@email.com" class="form-input" />
+            <div v-if="!quick || showPastedEmail" class="form-group" :class="{ 'span-2': quick }">
+              <label for="customer-form-email">{{ uiText(`E-mail`) }}</label>
+              <input id="customer-form-email" v-model="form.email" type="email" placeholder="cliente@email.com" class="form-input" />
             </div>
           </fieldset>
         </div>
@@ -64,7 +75,7 @@
         </section>
 
         <!-- Endereço livre -->
-        <details class="form-section" :open="!quick">
+        <details v-if="!canPaste" class="form-section" :open="!quick">
           <summary class="section-title">{{ uiText(`Endereço`) }}</summary>
           <div class="form-group">
             <label>{{ uiText(`Endereço completo`) }}</label>
@@ -101,7 +112,9 @@ import { useAuthStore } from '@/stores/auth'
 import ErpSelect from '@/components/ui/ErpSelect.vue'
 import { customerDocumentMessages } from './customerDocumentMessages'
 import { customerPhoneMessages } from './customerPhoneMessages'
+import { customerPasteMessages } from './customerPasteMessages'
 import { normalizeWhatsappPhone, whatsappPhoneCountry, type PhoneCountry } from '@/utils/whatsapp'
+import { parseCustomerPaste } from '@/services/customerPaste'
 import { clientesAPI, type Cliente, type ClienteCreate, type ClienteDocumento } from '@/services/api'
 
 interface Props {
@@ -113,9 +126,9 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), { cliente: null, quick: false, initialName: '' })
 const emit = defineEmits<{ close: []; saved: [c: Cliente] }>()
 const { t: documentText } = useI18n({ useScope: 'local', messages: {
-  pt: { ...customerDocumentMessages.pt, ...customerPhoneMessages.pt },
-  es: { ...customerDocumentMessages.es, ...customerPhoneMessages.es },
-  en: { ...customerDocumentMessages.en, ...customerPhoneMessages.en },
+  pt: { ...customerDocumentMessages.pt, ...customerPhoneMessages.pt, ...customerPasteMessages.pt },
+  es: { ...customerDocumentMessages.es, ...customerPhoneMessages.es, ...customerPasteMessages.es },
+  en: { ...customerDocumentMessages.en, ...customerPhoneMessages.en, ...customerPasteMessages.en },
 } })
 const auth = useAuthStore()
 const documentTypes = ['CPF', 'CNPJ', 'RG', 'CI', 'RUC'] as const
@@ -143,12 +156,71 @@ const normalizedPhone = computed(() => normalizeWhatsappPhone(form.value.telefon
 watch(() => form.value.telefone, phone => {
   const explicit = whatsappPhoneCountry(phone)
   if (explicit) phoneCountry.value = explicit
-})
+}, { flush: 'sync' })
+
+const canPaste = computed(() => props.quick && !isEditing.value)
+const pasteStatus = ref<'pasteReady' | 'pastePartial' | 'pasteAmbiguous' | 'pasteConflict'>()
+const showPastedEmail = ref(false)
+const beforePaste = ref<{ form: ClienteCreate; country: PhoneCountry | ''; documents: ClienteDocumento[]; emailVisible: boolean }>()
+// Undo is available only until the next edit, so it can never undo later typing.
+watch([form, documents, phoneCountry], () => {
+  beforePaste.value = undefined
+  pasteStatus.value = undefined
+}, { deep: true, flush: 'sync' })
+
+function undoPaste() {
+  const previous = beforePaste.value
+  if (!previous || submitting.value) return
+  form.value = previous.form
+  documents.value = previous.documents
+  phoneCountry.value = previous.country
+  showPastedEmail.value = previous.emailVisible
+  errorMsg.value = ''
+}
+
+function onAddressPaste(event: ClipboardEvent) {
+  if (!canPaste.value || submitting.value || !event.clipboardData) return
+  const parsed = parseCustomerPaste(event.clipboardData.getData('text/plain'))
+  if (!parsed) return
+  event.preventDefault()
+  if (parsed === 'ambiguous') { beforePaste.value = undefined; pasteStatus.value = 'pasteAmbiguous'; return }
+
+  const current = form.value
+  const normalize = (value: string) => value.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const name = normalize(current.nome)
+  const completeQuery = current.nome === props.initialName && parsed.nome && normalize(parsed.nome).startsWith(name)
+  const conflict = (parsed.nome && name && !completeQuery && name !== normalize(parsed.nome))
+    || (parsed.telefone && current.telefone?.trim() && (normalizedPhone.value || current.telefone.trim()) !== (normalizeWhatsappPhone(parsed.telefone, phoneCountry.value) || parsed.telefone))
+    || (parsed.email && current.email?.trim() && current.email.trim().toLowerCase() !== parsed.email.toLowerCase())
+    || parsed.documentos.some(doc => documents.value.some(row => row.tipo === doc.tipo && row.numero.trim()
+      && row.numero.replace(/[^a-z0-9]/gi, '').toUpperCase() !== doc.numero))
+  if (conflict) { beforePaste.value = undefined; pasteStatus.value = 'pasteConflict'; return }
+
+  const previous = { form: { ...current }, country: phoneCountry.value, documents: documents.value.map(row => ({ ...row })), emailVisible: showPastedEmail.value }
+  if (parsed.nome && (!name || completeQuery)) current.nome = parsed.nome
+  if (parsed.telefone && !current.telefone?.trim()) current.telefone = parsed.telefone
+  if (parsed.email && !current.email?.trim()) { current.email = parsed.email; showPastedEmail.value = true }
+  const input = event.currentTarget as HTMLTextAreaElement
+  if (parsed.endereco && (!input.value.trim() || (input.selectionStart === 0 && input.selectionEnd === input.value.length))) {
+    current.endereco = parsed.endereco
+  } else if (parsed.endereco && parsed.endereco !== current.endereco) parsed.incomplete = true
+  for (const doc of parsed.documentos) {
+    const existing = documents.value.find(row => row.tipo === doc.tipo)
+    if (existing) {
+      if (!existing.numero.trim()) existing.numero = doc.numero
+    } else if (documents.value.length < 10) documents.value.push(doc)
+    else parsed.incomplete = true
+  }
+  errorMsg.value = ''
+  beforePaste.value = previous
+  pasteStatus.value = parsed.incomplete ? 'pastePartial' : 'pasteReady'
+}
 
 watch(() => props.isVisible, (v) => {
   if (v) {
     generation++
     errorMsg.value = ''
+    showPastedEmail.value = false
     form.value = props.cliente ? {
       nome: props.cliente.nome,
       telefone: props.cliente.telefone || '',
@@ -267,6 +339,10 @@ label { font-size: .78rem; font-weight: 600; color: #374151; }
   box-sizing: border-box;
 }
 .form-textarea:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,.15); }
+.form-textarea.quick-address { min-height: 64px; font-size: 1rem; }
+.paste-feedback { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-size: .78rem; color: #047857; }
+.paste-feedback:empty { display: none; }
+.paste-feedback .warning { color: #92400e; }
 .field-hint { font-size: .72rem; color: #9ca3af; }
 .phone-preview { font-size: .76rem; color: #15803d; overflow-wrap: anywhere; }
 

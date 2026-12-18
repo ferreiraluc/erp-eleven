@@ -297,6 +297,13 @@ atrasadas. A prévia local começa ao digitar, antes dos 280 ms de espera da
 consulta online. Uma resposta local atrasada não substitui uma confirmação
 online nem outra pesquisa. Exibe o último saldo salvo por local com data/hora,
 sem tratá-lo como disponibilidade atual. Usa listagem sem imagens originais e a fila/cache de miniaturas sob demanda.
+Se a rede cair durante uma sessão válida, o operador pode consultar produtos
+salvos e preparar um carrinho. O leitor local só adiciona um código exato
+sem ambiguidade. Ao reconectar, atualize os saldos e use **Conferi os valores**
+antes de concluir. A confirmação de estoque negativo deve ser refeita quando
+aplicável. Uma venda já enviada com retorno incerto conserva o identificador
+original em **Conferir venda**. Não há repetição automática.
+
 Adicionar um produto mantém a aba **Produtos**, o texto buscado e os resultados;
 o aviso e o contador do carrinho confirmam a inclusão. Itens avulsos também
 mantêm a aba atual. Abrir o carrinho é uma ação explícita do operador.

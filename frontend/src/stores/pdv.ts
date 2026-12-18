@@ -75,6 +75,17 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
   // UI state
   const loading = ref(false)
   const checkoutUncertain = ref(false)
+  const localReview = ref(false)
+  function requireConnection() {
+    if (auth.status === 'offline' || navigator.onLine === false || localReview.value) {
+      throw new PdvCartError('unknownStock')
+    }
+  }
+  function reviewDraft() {
+    if (auth.status === 'offline' || loading.value || pendingOrder.value || checkoutUncertain.value) return
+    for (const line of cart.value) validateLine(line, line.id)
+    localReview.value = false
+  }
   const lastSale = ref<PdvSaleResponse | null>(null)
   const clients = ref<PdvClienteResponse[]>([])
 
@@ -111,7 +122,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
   }
 
   function canSellWithoutStock(itemId: string, location: string): boolean {
-    if (mode.value === 'quote') return true
+    if (auth.workingLocally || mode.value === 'quote') return true
     if (mode.value === 'reserved') return false
     try {
       stockAt(stockSnapshots.value[itemId], location)
@@ -129,7 +140,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
     validateLocation(item.location)
     if (item.is_avulso) return
     if (!item.item_id) throw new PdvCartError('missingProduct')
-    if (mode.value === 'quote') return
+    if (auth.workingLocally || mode.value === 'quote') return
     const available = stockAt(stockSnapshots.value[item.item_id], item.location) + ownReservation(item.item_id, item.location)
     const requested = reservedStock(item.item_id, item.location, excludeId) + item.quantity
     const needsException = requested > available || hasNegativeBalance(item.item_id)
@@ -156,6 +167,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
     ensureEditable()
     const idx = cart.value.findIndex(i => i.id === id)
     if (idx !== -1) cart.value.splice(idx, 1)
+    if (!cart.value.length) localReview.value = false
   }
 
   function updateItemQty(id: string, qty: number) {
@@ -277,6 +289,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
 
   function resetCart({ preserveStock = false } = {}) {
     checkoutUncertain.value = false
+    localReview.value = false
     if (!preserveStock) stockSnapshots.value = {}
     cart.value = []
     payments.value = []
@@ -329,7 +342,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
       discountGs: discountGs.value, discountCurrency: discountCurrency.value, allowNegativeStock: allowNegativeStock.value,
       clienteId: clienteId.value, clienteNome: clienteNome.value, notas: notas.value, mode: mode.value,
       order: order.value, pendingOrder: pendingOrder.value, pendingSale: pendingSale.value,
-      checkoutRequestId: checkoutRequestId.value, uiDraft: uiDraft.value,
+      checkoutRequestId: checkoutRequestId.value, uiDraft: uiDraft.value, localReview: localReview.value,
       checkoutUncertain: checkoutUncertain.value || loading.value && !pendingOrder.value }
   }
 
@@ -351,10 +364,22 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
     checkoutRequestId.value = value.checkoutRequestId || crypto.randomUUID()
     uiDraft.value = value.uiDraft || {}
     checkoutUncertain.value = !!value.checkoutUncertain
+    localReview.value = !!(auth.workingLocally || value.localReview) && !!cart.value.length && !pendingOrder.value && !checkoutUncertain.value
   }
 
+  // A disconnected draft can be edited but never submitted or retried on its own.
+  watch([() => auth.workingLocally, () => cart.value.length, loading, checkoutUncertain, pendingOrder], () => {
+    if (auth.workingLocally && !loading.value && !checkoutUncertain.value && !pendingOrder.value && cart.value.length) {
+      localReview.value = true
+      allowNegativeStock.value = false
+      forgetStock()
+    }
+  }, { flush: 'sync' })
+
   async function saveOrder(payload?: OrderComposition) {
+    requireConnection()
     if (loading.value || checkoutUncertain.value) throw new PdvCartError('busy')
+    const retry = !!pendingOrder.value
     if (!pendingOrder.value) {
       if (!payload) throw new PdvCartError('emptyCart')
       pendingOrder.value = payload
@@ -372,7 +397,8 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
       return result
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status
-      if (generation === sessionGeneration && status && status < 500) pendingOrder.value = null
+      if (generation === sessionGeneration && ((status && status < 500) ||
+          (!retry && (error as { code?: string })?.code === 'ERR_OFFLINE_READ_ONLY'))) pendingOrder.value = null
       throw error
     } finally { if (generation === sessionGeneration) loading.value = false }
   }
@@ -393,7 +419,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
       signature: JSON.stringify([token, user.id, user.sales_scope, user.vendedor_id,
         user.sales_seller, user.access_profile || 'standard', user.role, user.ativo, user.must_change_password]) }
   }
-  // A network outage hides operational screens but is not a different session.
+  // A network outage preserves the same operator’s open draft.
   // Keep the draft and an in-flight checkout's outcome only in this store's
   // memory. A verified /me with different scope, logout or a new token still
   // destroys it synchronously; the offline viewer never grants write access.
@@ -416,10 +442,12 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
   }, { flush: 'sync' })
 
   async function completeSale(vendedorId?: string, usdRateGs?: number): Promise<PdvSaleResponse> {
+    requireConnection()
     ensureEditable()
     if (checkoutUncertain.value) throw new PdvCartError('uncertain')
     if (!cart.value.length) throw new PdvCartError('emptyCart')
-    if (!pendingSale.value) for (const item of cart.value) validateLine(item, item.id)
+    const retry = !!pendingSale.value
+    if (!retry) for (const item of cart.value) validateLine(item, item.id)
     const generation = sessionGeneration
     loading.value = true
     try {
@@ -470,7 +498,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status
       const blockedBeforeSend = (error as { code?: string })?.code === 'ERR_OFFLINE_READ_ONLY'
-      if (generation === sessionGeneration && !blockedBeforeSend && (!status || status >= 500)) checkoutUncertain.value = true
+      if (generation === sessionGeneration && (retry || !blockedBeforeSend) && (!status || status >= 500)) checkoutUncertain.value = true
       else if (generation === sessionGeneration) pendingSale.value = null
       throw error
     } finally {
@@ -479,6 +507,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
   }
 
   async function retrySale() {
+    requireConnection()
     if (!checkoutUncertain.value || !pendingSale.value || loading.value) throw new PdvCartError('uncertain')
     checkoutUncertain.value = false
     return completeSale()
@@ -491,7 +520,7 @@ export const createPdvStore = (id: string) => defineStore(id, () => {
   }
 
   return {
-    mode, order, pendingOrder, pendingSale, checkoutRequestId, uiDraft, loadOrder, draft, restore, saveOrder, retrySale,
+    mode, order, pendingOrder, pendingSale, checkoutRequestId, uiDraft, loadOrder, draft, restore, saveOrder, retrySale, localReview, reviewDraft,
     cart, payments, discountGs, discountCurrency, allowNegativeStock, clienteId, clienteNome, notas,
     loading, checkoutUncertain, lastSale, clients,
     subtotal, total, totalPaid, troco, remaining, cartCount,

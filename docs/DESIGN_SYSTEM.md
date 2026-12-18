@@ -76,6 +76,36 @@ destrutivas e verde continua associado a valores/estados positivos. Cor não é 
 
 ## Auditoria e evolução
 
+### Toque, filtros e foco em 17/12/2026
+
+A revisão estática percorreu os 140 componentes Vue e os 63 diálogos identificados
+por `audit:ui`. A análise dos estilos cobriu também os blocos locais de cada
+componente. A validação visual se concentrou no estoque e nos controles comuns.
+
+- Botões, links e resumos expansíveis usam a própria superfície para indicar o
+  toque. O destaque retangular do navegador foi substituído por mudança de cor ou
+  opacidade. A resposta é imediata e a volta ao estado normal leva 140 ms nos
+  controles compartilhados. Preservar a posição do ícone durante o toque e com
+  movimento reduzido. Manter o foco de teclado visível em listas roláveis.
+- Os filtros mantêm as três colunas no celular. Em telas estreitas, o rótulo de
+  grades pode quebrar de linha para preservar o contador. Os atalhos do painel
+  mantêm a posição e têm texto de maior contraste.
+- Ao reabrir um seletor de opções, a escolha atual fica visível sem deslocar o
+  foco do botão quando se usa toque ou mouse. Rolar as opções dispensa medir a
+  posição do seletor. A rolagem externa e o redimensionamento compartilham uma
+  medição por quadro enquanto o menu está aberto.
+- Diálogos respeitam as áreas seguras no celular. Em telas com até 480 px de
+  altura, o rodapé pode rolar para preservar o acesso aos campos e às ações.
+
+Em Chrome local, com dados sintéticos, foram verificados busca, filtros,
+seletor de marca, foco por teclado, Escape e movimento reduzido nas resoluções
+360×740, 412×915, 834×1194 e 1366×768. O modal de movimentação em consulta
+foi verificado nessas resoluções e em 740×360, incluindo rolagem e retorno do
+foco. Ainda falta conferir o toque em aparelhos físicos e a aparência em cada
+rota com os dados de uso diário.
+
+### Revisão anterior
+
 Em 28/10/2026, a auditoria percorreu **119 componentes Vue, 54 superfícies de
 diálogo e 768 botões**: sem seletor nativo, modal sem ciclo comum (exceto o balão
 explicitamente não modal), ícone sem nome acessível ou submit implícito nos forms.

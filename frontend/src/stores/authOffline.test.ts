@@ -161,6 +161,34 @@ describe('Native offline catalog identity', () => {
     expect(auth.status).toBe('guest')
   })
 
+  it.each([true, false])('keeps only the verified warm session for local drafts (native=%s)', async native => {
+    runtime.native = native
+    const { auth, session, request } = await verified()
+    request.mockClear()
+    online = false
+    expect(await auth.ensureSession()).toBe(false)
+    expect(auth.workingLocally).toBe(true)
+    expect(auth.user?.id).toBe(ALICE)
+    expect(auth.isAuthenticated).toBe(false)
+    expect(isOfflineReadOnly(session)).toBe(true)
+    expect(request).not.toHaveBeenCalled()
+    online = true
+    request.mockRejectedValueOnce(transportError(403))
+    await auth.ensureSession(true)
+    expect(auth.status).toBe('guest')
+    expect(auth.user).toBeNull()
+  })
+
+  it('never reuses the warm browser identity for another token', async () => {
+    runtime.native = false
+    const { auth, request } = await verified()
+    saveToken(token(BRUNO))
+    request.mockRejectedValueOnce(transportError())
+    expect(await auth.ensureSession(true)).toBe(false)
+    expect(auth.workingLocally).toBe(false)
+    expect(auth.user).toBeNull()
+  })
+
   it('requires a successful online validation before normal operations resume', async () => {
     const { auth, session } = await verified()
     online = false; await auth.ensureSession()

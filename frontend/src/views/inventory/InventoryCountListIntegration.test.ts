@@ -22,7 +22,7 @@ vi.mock('@/components/inventory/InventoryCountListModal.vue', () => ({ default: 
 let app: App | undefined, root: HTMLDivElement
 const item = (id: string) => ({ id, name: `Camiseta ${id}`, size: 'S', current_stock: 3, stock_loja: 1, stock_deposito: 2,
   sale_price: 10, is_active: true, alert_level: 'ok', created_at: '2026-10-08T10:00:00Z' } as InventoryItem)
-async function flush() { for (let i = 0; i < 12; i++) { await Promise.resolve(); await nextTick() } }
+async function flush() { await nextTick(); await vi.dynamicImportSettled(); for (let i = 0; i < 12; i++) { await Promise.resolve(); await nextTick() } }
 async function mount() {
   root = document.createElement('div'); document.body.append(root)
   const pinia = createPinia(); setActivePinia(pinia)

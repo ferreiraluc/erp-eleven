@@ -332,6 +332,26 @@ saldos, contas ou snapshots. Havendo mais de uma conta PDV para a pessoa, o oper
 escolhe a conta existente. Lançamentos simultâneos de identidade são serializados.
 O servidor valida a consistência cliente/pedido/pacote, inclusive fora da interface.
 
+## Cadastro rápido no PDV com mensagem do WhatsApp
+
+No **+** ao lado da busca de cliente, cole o texto no campo **Endereço ou
+mensagem do WhatsApp**. O formulário reconhece nome, telefone, e-mail e
+documentos identificados por CPF, CNPJ, RG, CI ou RUC. Mantenha os rótulos,
+especialmente em números sem pontuação. Uma sequência solta de onze dígitos
+pode ser telefone ou CPF. O sistema evita atribuí-la a um desses campos.
+Rua, complemento, bairro, cidade e CEP ficam juntos no endereço.
+
+O cadastro rápido processa apenas a colagem explícita de texto de até 8.000
+caracteres, no próprio aparelho. Um endereço comum segue a colagem normal.
+Um nome parcial vindo da busca pode ser completado. O sistema preserva os
+campos já preenchidos e pede revisão se detectar identidades incompatíveis.
+Mensagens com vários remetentes identificados ou dados conflitantes devem ser
+coladas separadamente. Escolha o país de um telefone local sem DDI.
+
+Confira os campos antes de tocar em **Criar cliente**. **Desfazer** restaura
+o formulário até a próxima edição. Colar não cadastra nem vincula o cliente.
+O envio e as verificações de identidade continuam no fluxo normal do PDV.
+
 ## Compras do PDV no histórico do cliente
 
 O card mostra **WhatsApp** ao lado do telefone. O atalho abre a conversa pelo

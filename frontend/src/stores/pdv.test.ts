@@ -99,11 +99,32 @@ describe('PDV draft across a read-only offline interruption', () => {
     revalidated(auth, { ...user })
     expect(JSON.stringify({ cart: pdv.cart, payments: pdv.payments })).toBe(before)
     expect(pdv.discountGs).toBe(10); expect(pdv.discountCurrency).toBe('USD')
-    expect(pdv.allowNegativeStock).toBe(true); expect(pdv.clienteId).toBe('client-1')
+    expect(pdv.allowNegativeStock).toBe(false); expect(pdv.clienteId).toBe('client-1')
     expect(pdv.clienteNome).toBe('Private customer'); expect(pdv.notas).toBe('Private draft note')
     expect(localStorage.length).toBe(0); expect(sessionStorage.length).toBe(0)
   })
 
+  it('requires an online balance and review for a locally prepared draft, without resubmission', async () => {
+    const auth = login('Lucas'), pdv = usePdvStore()
+    const create = vi.spyOn(pdvAPI, 'createSale')
+    auth.status = 'offline'
+    pdv.addItem(catalog)
+    pdv.updateItemQty(pdv.cart[0].id, 2)
+    expect(pdv.localReview).toBe(true)
+    expect(pdv.availableStock(snapshot.id, 'loja')).toBeNull()
+    await expect(pdv.completeSale()).rejects.toThrow('unknownStock')
+    await expect(pdv.saveOrder()).rejects.toThrow('unknownStock')
+    auth.status = 'authenticated'
+    const draft = pdv.draft()
+    pdv.restore(draft)
+    expect(pdv.localReview).toBe(true)
+    expect(() => pdv.reviewDraft()).toThrow('unknownStock')
+    pdv.rememberStock([snapshot])
+    await expect(pdv.completeSale()).rejects.toThrow('unknownStock')
+    pdv.reviewDraft()
+    expect(pdv.localReview).toBe(false)
+    expect(create).not.toHaveBeenCalled()
+  })
   it('preserves an in-flight uncertain checkout and prevents a second sale after reconnection', async () => {
     let reject!: (error: unknown) => void
     const request = vi.spyOn(pdvAPI, 'createSale').mockReturnValueOnce(new Promise((_resolve, no) => { reject = no }))
@@ -169,12 +190,29 @@ describe('PDV draft across a read-only offline interruption', () => {
     expect(pdv.cart[0].item_name).toBe('New session draft')
   })
 
+  it('retains the original request if a retry is interrupted before transport', async () => {
+    login('Lucas')
+    const pdv = usePdvStore()
+    pdv.addItem(catalog, snapshot)
+    const blocked = Object.assign(new Error('local'), { code: 'ERR_OFFLINE_READ_ONLY' })
+    vi.spyOn(pdvAPI, 'createSale').mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(blocked)
+    await expect(pdv.completeSale()).rejects.toThrow('timeout')
+    const original = pdv.pendingSale
+    await expect(pdv.retrySale()).rejects.toBe(blocked)
+    expect(pdv.checkoutUncertain).toBe(true)
+    expect(pdv.pendingSale).toBe(original)
+    expect(original?.request_id).toBeTruthy()
+  })
+
   it('does not mistake a central offline write rejection for a submitted sale', async () => {
     const blocked = Object.assign(new Error('Synthetic read-only boundary'), { code: 'ERR_OFFLINE_READ_ONLY' })
     vi.spyOn(pdvAPI, 'createSale').mockRejectedValueOnce(blocked)
     const auth = login('Lucas'), pdv = usePdvStore(); pdv.addItem(catalog, snapshot)
-    offline(auth)
+    // Rejection between click and transport, before the session event arrives.
     await expect(pdv.completeSale()).rejects.toBe(blocked)
+    offline(auth)
+    await expect(pdv.completeSale()).rejects.toThrow('unknownStock')
+    expect(pdvAPI.createSale).toHaveBeenCalledTimes(1)
     expect(pdv.checkoutUncertain).toBe(false); expect(pdv.cart).toHaveLength(1)
   })
 })

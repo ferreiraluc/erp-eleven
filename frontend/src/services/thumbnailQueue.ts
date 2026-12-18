@@ -1,5 +1,7 @@
 import { inventoryAPI } from '@/services/api'
 import { storedToken } from '@/services/sessionStorage'
+import { isOfflineReadOnly } from './offlineAccess'
+import { loadOfflineThumbnail } from './offlineCatalog'
 
 type Preview = { image_data: string | null }
 type Waiting = { current: () => boolean; resolve: (value: Preview | null) => void; reject: (reason: unknown) => void }
@@ -62,6 +64,11 @@ export function loadThumbnail(id: string, isCurrent: () => boolean, version = ''
   if (hit && hit.expires > Date.now()) {
     cache.delete(key); cache.set(key, hit)
     return Promise.resolve(isCurrent() ? hit.value : null)
+  }
+  if (isOfflineReadOnly(currentScope) || navigator.onLine === false) {
+    if (!version || !currentScope || !isCurrent()) return Promise.resolve(null)
+    return loadOfflineThumbnail(id, version).then(data => data && isCurrent() && currentScope === storedToken()
+      ? { image_data: data } : null)
   }
   return new Promise((resolve, reject) => {
     const waiting = { current: isCurrent, resolve, reject }

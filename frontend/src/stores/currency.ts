@@ -115,6 +115,7 @@ export const useCurrencyStore = defineStore('currency', () => {
   }, { flush: 'sync' })
 
   const loadCurrentRates = (): Promise<boolean> => {
+    if (auth.workingLocally) return Promise.resolve(false)
     if (pending) return pending
     const request = ++generation, owner = auth.user?.id, token = auth.token
     isLoading.value = true; error.value = null

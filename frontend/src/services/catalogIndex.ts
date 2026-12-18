@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { Capacitor } from '@capacitor/core'
 import api from './api'
+import { isOfflineReadOnly } from './offlineAccess'
 import { cachedItem, type CatalogFilters, type CatalogRow } from './catalogSearch'
 import { storedToken, tokenIsCurrent } from './sessionStorage'
 import { prepareOfflineCatalog, searchOfflineCatalog } from './offlineCatalog'
@@ -67,7 +68,7 @@ function releaseWhenIdle() {
   if (idleTimer) clearTimeout(idleTimer)
   idleTimer = setTimeout(
     () => {
-      if (!syncing) stopWorker()
+      if (!syncing && navigator.onLine && !isOfflineReadOnly(ownerToken)) stopWorker()
     },
     5 * 60 * 1000,
   )
@@ -165,7 +166,7 @@ export async function refreshCatalogIndex(manual = false) {
   const mine = epoch,
     token = ownerToken
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
-  if (!navigator.onLine || hidden() || connection?.saveData) return
+  if (!navigator.onLine || isOfflineReadOnly(token) || hidden() || connection?.saveData) return
   if (Date.now() < busyUntil) {
     scheduleSync(busyUntil - Date.now() + 1000)
     return
@@ -228,10 +229,10 @@ export async function refreshCatalogIndex(manual = false) {
     }
   }
 }
-export async function searchDeviceCatalog(query: string, filters: CatalogFilters = {}) {
+export async function searchDeviceCatalog(query: string, filters: CatalogFilters = {}, offset = 0) {
   if (Capacitor.isNativePlatform()) {
     try {
-      const result = await searchOfflineCatalog(query, filters, { limit: 50 })
+      const result = await searchOfflineCatalog(query, filters, { limit: 50, offset })
       // Existing online PDV/stock flows remain provisional and revalidate before
       // acting. Historical quantities are displayed separately, with their date.
       return result.items.map(row => cachedItem(row as CatalogRow))
@@ -244,7 +245,7 @@ export async function searchDeviceCatalog(query: string, filters: CatalogFilters
   try {
     await ready
     releaseWhenIdle()
-    const rows: CatalogRow[] = await rpc('search', { query, filters, limit: 50 })
+    const rows: CatalogRow[] = await rpc('search', { query, filters, limit: 50, offset, local: isOfflineReadOnly(ownerToken) })
     return mine === epoch && current() ? rows.map(cachedItem) : []
   } catch {
     return []

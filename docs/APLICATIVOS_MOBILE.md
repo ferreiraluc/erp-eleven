@@ -66,12 +66,19 @@ limites não equivalem ao consumo total de RAM. Originais, fotos adicionais,
 custos e dados de clientes não são copiados por esse mecanismo. A quota real e
 a remoção de armazenamento pelo sistema podem reduzir a disponibilidade.
 
-Ao perder a rede, o aplicativo pode mostrar uma tela exclusiva de consulta com
-busca, filtros, scanner, detalhes e miniaturas já salvas. `isAuthenticated`
-permanece falso e os módulos operacionais são desmontados. O cliente HTTP também
-bloqueia mutações iniciadas por callbacks antigos; não existe fila/replay de
-vendas, pagamentos, movimentações ou impressões. Reencontrar um produto no cache
-não autoriza uma venda nem valida estoque.
+Em uma sessão já validada e ainda aberta, a perda de rede preserva a tela.
+Uma faixa informa a desconexão. Dashboard, Estoque e PDV continuam acessíveis
+conforme o perfil. É possível buscar o saldo salvo e montar um rascunho no PDV.
+O cliente HTTP bloqueia leituras e gravações do ERP até revalidar a sessão.
+Enquanto a tela estiver visível e o dispositivo informar que há rede, a
+revalidação é repetida a cada 30 segundos. Na volta, confira o saldo e os
+valores do carrinho. Nenhuma venda, alteração, impressão ou cobrança é enviada
+automaticamente. Um envio anterior com resultado incerto conserva a chave
+original para conferência.
+
+Se o processo nativo foi encerrado e só existe a identidade mínima do cofre,
+a tela fica restrita a busca, filtros, scanner, detalhes e miniaturas já salvas.
+Nos dois casos `isAuthenticated` permanece falso durante a desconexão.
 
 A identidade mínima confirmada por `/auth/me` fica junto do token, nonce da
 instalação e expiração no cofre nativo existente (Android Keystore/Keychain),
@@ -625,3 +632,17 @@ debug e as assinaturas v2/v3 com o certificado anterior. O APK tem 46.005.952 by
 e SHA-256 `2050edde6de17dd77d81ad7ee5d38db36a2155cb35f079f74cd39c7997d14edb`.
 O iOS compilou para simulador. Os testes locais de layout usaram navegador e
 imagens sintéticas, sem instalação em aparelhos físicos.
+
+### Continuidade do PDV e cadastro rápido (1.0.15, build 16)
+
+Instale sobre a versão anterior. A sessão em uso mantém a consulta de estoque e o
+rascunho do carrinho durante uma queda. A aba de produtos usa o índice local e
+o PDV exige reconexão e conferência para concluir. O cadastro rápido aceita
+mensagens coladas do WhatsApp e permite desfazer antes de salvar. Os filtros
+móveis receberam ajustes de toque, alinhamento e contraste.
+
+Build com notificações do workflow `50209797803`, revisão `ae23ff22b40d`.
+Manifesto, configuração FCM, ausência de debug e assinatura v2/v3 com o
+certificado anterior verificados. O APK tem 46.046.592 bytes e SHA-256
+`f9b0a0b3a732a77bfdeb0bcd20683f6758f17d1bd222e7efa97d227cb0bbf5be`.
+O iOS compilou para simulador. Não houve instalação física nem distribuição iOS.
