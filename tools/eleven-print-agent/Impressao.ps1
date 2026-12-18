@@ -6,13 +6,14 @@ if ($MyInvocation.InvocationName -ne '.') {
     Read-Host 'Pressione Enter para fechar'
     return
 }
-$script:AgentVersion = '2026.12.17.1'
+$script:AgentVersion = '2026.12.18.1'
 
-function Get-DocumentRendererCommand([string]$helper, [string]$pdf, [string]$printerName, [Guid]$jobId) {
+function Get-DocumentRendererCommand([string]$helper, [string]$pdf, [string]$printerName, [Guid]$jobId, [string]$marker = '', [int]$dpi = 300) {
     # -EncodedCommand normally turns any nonzero script exit into 1. Keep the
     # explicit pre-dispatch code 20 distinct from a possible in-flight failure.
     $command = '$ErrorActionPreference = "Stop"; $LASTEXITCODE = 21; '
     $command += "& '" + $helper.Replace("'", "''") + "' -Pdf '" + $pdf.Replace("'", "''") + "' -Printer '" + $printerName.Replace("'", "''") + "' -JobId '" + $jobId.ToString() + "'"
+    if ($marker) { $command += " -ProgressPath '" + $marker.Replace("'", "''") + "' -RasterDpi " + $dpi }
     $command += '; exit $LASTEXITCODE'
     return [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
 }
@@ -335,7 +336,71 @@ function Write-AgentPause($folder, $diagnostic) {
     } catch { Write-Host 'Nao foi possivel gravar agente-diagnostico.log. Copie o diagnostico acima.' }
 }
 
-function Invoke-Renderer($record, $recordPath, $executable, $arguments, $timeoutMs = 120000, $preDispatchFailureExitCode = $null) {
+function Get-A4Stage([string]$marker) {
+    if ([IO.File]::Exists("$marker.accepted")) { return 'aceito' }
+    if ([IO.File]::Exists("$marker.sending")) { return 'envio' }
+    try {
+        $stage = [IO.File]::ReadAllText($marker)
+        if ($stage -cmatch '^(pdf|pagina-([1-9]|[12][0-9]|30)|driver)$') { return $stage }
+    } catch {}
+    return 'desconhecida'
+}
+
+function Wait-A4Renderer($process, $marker, $watch, $timeoutMs) {
+    $last = ''
+    $since = 0
+    while (-not $process.WaitForExit(500)) {
+        $stage = Get-A4Stage $marker
+        if ($stage -ne 'desconhecida' -and $stage -ne $last) {
+            $last = $stage
+            $since = $watch.ElapsedMilliseconds
+        }
+        # Give the driver its own full interval, even on long documents.
+        $limit = if ($last -eq 'envio') { $timeoutMs } elseif ($last -eq 'aceito') { 10000 } else { 45000 }
+        if ($watch.ElapsedMilliseconds - $since -ge $limit -or $watch.ElapsedMilliseconds -ge 360000) { return $false }
+    }
+    return $true
+}
+
+function Invoke-A4Document($entry, $path, $helper, $document, $printerName, $program) {
+    foreach ($dpi in @(300, 200)) {
+        $marker = [IO.Path]::Combine("$document.render", [Guid]::NewGuid().ToString('N'))
+        if ($dpi -eq 200 -and (Get-FileHash -LiteralPath $document -Algorithm SHA256).Hash -ne $entry.sha256) {
+            Set-PrintOutcome $entry 'failed' 'invalid_pdf'
+            return
+        }
+        $encoded = Get-DocumentRendererCommand $helper $document $printerName $entry.id $marker $dpi
+        $apartment = if ($dpi -eq 300) { '-MTA' } else { '-STA' }
+        $entry.raster_dpi = $dpi
+        $entry.status = 'started'
+        Invoke-Renderer $entry $path $program "-NoLogo -NoProfile -NonInteractive $apartment -ExecutionPolicy Bypass -EncodedCommand $encoded" 120000 20 $marker
+        $stage = Get-A4Stage $marker
+        $entry.document_stage = $stage
+        $code = $entry.diagnostic.code
+        if ($entry.status -eq 'submitted') { $entry.diagnostic.code = 'document_accepted'; return }
+        Write-Host "A4 etapa=$stage | dpi=$dpi | tempo_ms=$($entry.diagnostic.duration_ms) | $code"
+        # Only positive evidence from this invocation after its confirmed
+        # termination can authorize a second preparation. No replay on restart.
+        if ($entry.renderer_exited -eq $true -and $code -eq 'renderer_timeout') {
+            if ($stage -eq 'aceito') {
+                Set-PrintOutcome $entry 'submitted' 'document_accepted' $entry.diagnostic.duration_ms
+                return
+            }
+            if ($stage -match '^(pdf|pagina-|driver)') {
+                if ($dpi -eq 300) {
+                    Write-Host 'O envio ainda nao iniciou. Preparando o mesmo PDF em modo leve.'
+                    continue
+                }
+                Set-PrintOutcome $entry 'failed' 'document_render_failed' $entry.diagnostic.duration_ms
+                return
+            }
+        }
+        if ($code -eq 'renderer_exit_error') { $entry.diagnostic.code = 'document_send_uncertain' }
+        return
+    }
+}
+
+function Invoke-Renderer($record, $recordPath, $executable, $arguments, $timeoutMs = 120000, $preDispatchFailureExitCode = $null, $marker = '') {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $p = New-Object Diagnostics.Process
     $p.StartInfo = New-Object Diagnostics.ProcessStartInfo
@@ -357,7 +422,8 @@ function Invoke-Renderer($record, $recordPath, $executable, $arguments, $timeout
             $record.process_started_ticks = $identity.StartedTicks.ToString()
         }
         Save-Journal $recordPath $record
-        if ($p.WaitForExit($timeoutMs)) {
+        $exited = if ($marker) { Wait-A4Renderer $p $marker $watch $timeoutMs } else { $p.WaitForExit($timeoutMs) }
+        if ($exited) {
             $record.renderer_exited = $true
             $exitCode = $p.get_ExitCode()
             if ($exitCode -eq 0) { Set-PrintOutcome $record 'submitted' 'renderer_accepted' $watch.ElapsedMilliseconds $exitCode }

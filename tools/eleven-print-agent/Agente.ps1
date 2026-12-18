@@ -64,10 +64,7 @@ function Process-Job($record, $recordPath, $pdf) {
     $dispatch = {
         param($entry, $path, $document)
         if ($config.profile -ne 'tickets') {
-            $encoded = Get-DocumentRendererCommand (Join-Path $root 'Documentos.ps1') $document $config.printer $entry.id
-            Invoke-Renderer $entry $path "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded" 120000 20
-            if ($entry.status -eq 'submitted') { $entry.diagnostic.code = 'document_accepted' }
-            elseif ($entry.diagnostic.code -eq 'renderer_exit_error') { $entry.diagnostic.code = 'document_send_uncertain' }
+            Invoke-A4Document $entry $path (Join-Path $root 'Documentos.ps1') $document $config.printer "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
             return
         }
         if ($config.profile -eq 'tickets' -and $entry.paper_mode -eq 'continuous') {

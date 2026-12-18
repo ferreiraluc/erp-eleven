@@ -42,6 +42,19 @@ try {
             Assert ($image.GetPixel(70,70).R -gt 200) 'Page unexpectedly flipped'
         } finally { $image.Dispose() }
     }
+    # Real out-of-process MTA PDF conversion, with no printer parameter or Print().
+    $helper = (Join-Path $source 'Documentos.ps1').Replace("'", "''")
+    $escaped = $pdf.Replace("'", "''")
+    $command = ". '$helper'; " + '$pages = Convert-DocumentPdf ' + "'$escaped' '$escaped.light' 200 '$escaped.stage'; " + 'if ($pages.Count -ne 2) { exit 1 }; exit 0'
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $testProcess = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList "-NoLogo -NoProfile -NonInteractive -MTA -ExecutionPolicy Bypass -EncodedCommand $encoded" -PassThru
+    try {
+        if (-not $testProcess.WaitForExit(45000)) { $testProcess.Kill(); throw 'MTA render timed out' }
+        Assert ($testProcess.ExitCode -eq 0 -and (Get-A4Stage "$pdf.stage") -eq 'pagina-2') 'MTA progress lost'
+    } finally { $testProcess.Dispose() }
+    $light = [Drawing.Bitmap]::FromFile((Join-Path "$pdf.light" 'page-00.png'))
+    try { Assert ($light.Height -ge 2337 -and $light.Height -le 2339) 'Incorrect light raster size' }
+    finally { $light.Dispose() }
     $area = [Drawing.RectangleF]::new(20, 30, 787, 1109)
     $fit = [ElevenDocumentPrinter]::Fit(827, 1169, $area)
     Assert ($fit.Left -ge $area.Left -and $fit.Top -ge $area.Top -and $fit.Right -le $area.Right+0.1 -and $fit.Bottom -le $area.Bottom+0.1) 'Driver hard margins must not clip PDF'
