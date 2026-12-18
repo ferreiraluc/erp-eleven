@@ -55,7 +55,8 @@ async function bootstrap() {
   if (isNativeSession()) {
     document.documentElement.classList.add('eleven-native')
     const { initializeNativeFileCleanup } = await import('./services/nativeFiles')
-    await initializeNativeFileCleanup()
+    // Cleanup queues access to private PDFs internally. Don't hold first paint on disk I/O.
+    void initializeNativeFileCleanup().catch(() => {})
   }
 
   // Wait for router to be ready before mounting

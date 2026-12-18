@@ -1,4 +1,4 @@
-import { searchCatalog, searchable, type CatalogFilters, type CatalogRow, type Searchable } from './catalogSearch'
+import { buildCatalogIndex, searchCatalog, type CatalogFilters, type CatalogRow, type CatalogSearchIndex } from './catalogSearch'
 
 export type OfflineCatalogItem = Omit<CatalogRow, 'sale_price'> & {
   sale_price: number | null
@@ -24,7 +24,7 @@ export const MAX_THUMBNAIL_BYTES = 128 * 1024 * 1024
 export type OfflineCatalogFacets = { brands: string[]; categories: string[]; colors: string[]; sizes: string[] }
 
 // Search only consumes identity/text attributes, never the nullable offline price.
-export function offlineIndex(rows: OfflineCatalogItem[]): Searchable[] { return rows.map(row => searchable(row as CatalogRow)) }
+export function offlineIndex(rows: OfflineCatalogItem[]) { return buildCatalogIndex(rows as CatalogRow[]) }
 
 /** Only approved fields reach storage. Normalize old nullable attributes and
  * distrust missing/inconsistent balances instead of inventing zero quantities. */
@@ -59,14 +59,23 @@ export function normalizeOfflineItem(value: unknown): OfflineCatalogItem {
   } else row.current_stock = row.stock_loja = row.stock_deposito = row.reserved_loja = row.reserved_deposito = null
   return row
 }
-export function offlineSearch(index: Searchable[], query: string, filters: CatalogFilters, limit = 50, offset = 0) {
+export function offlineSearch(index: CatalogSearchIndex, query: string, filters: CatalogFilters, limit = 50, offset = 0) {
   if (filters.receiving_lot_id) return { items: [], total: 0 }
   const { status, location_stock, ...attributes } = filters
-  const supported = !status || ['active', 'inactive', 'out', 'low', 'excess', 'review'].includes(String(status))
+  const supported = !status || ['active', 'inactive', 'out', 'low', 'excess', 'review', 'out_of_stock', 'low_stock', 'overstocked', 'unknown_stock'].includes(String(status))
   if (!supported || (location_stock && !['loja', 'deposito'].includes(String(location_stock)))) return { items: [], total: 0 }
   const rows = searchCatalog(index, query, { ...attributes, status: status === 'inactive' ? 'inactive' : status === 'active' ? 'active' : undefined }, MAX_OFFLINE_ROWS) as OfflineCatalogItem[]
   const selected = rows.filter(row => {
     if (location_stock && (!row.stock_confirmed || (row[location_stock === 'loja' ? 'available_loja' : 'available_deposito'] ?? 0) <= 0)) return false
+    // Inventory filters refer to physical stock. The stand-alone viewer's
+    // short keys refer to availability after reservations.
+    if (status === 'unknown_stock') return row.is_active && !row.stock_confirmed
+    if (status === 'out_of_stock' || status === 'low_stock' || status === 'overstocked') {
+      if (!row.is_active || !row.stock_confirmed || row.current_stock == null) return false
+      if (status === 'out_of_stock') return row.current_stock <= 0
+      if (status === 'low_stock') return row.current_stock > 0 && row.current_stock < (row.min_stock || 0)
+      return !!row.max_stock && row.max_stock > 0 && row.current_stock > row.max_stock
+    }
     if (status === 'review') return !row.stock_confirmed
     if (['out', 'low', 'excess'].includes(String(status))) {
       if (!row.stock_confirmed || !row.is_active || row.available_stock === null) return false

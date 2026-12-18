@@ -1,4 +1,25 @@
-ELEVEN IMPRESSAO - WINDOWS DA LOJA - VERSAO 2026.12.01.1
+ELEVEN IMPRESSAO - WINDOWS DA LOJA - VERSAO 2026.12.17.1
+
+ATUALIZAR E RECUPERAR A FILA A4 / HP
+Na mesma conta Windows, aguarde o trabalho em andamento, feche Eleven Impressao,
+extraia todo o ZIP de documentos e abra Instalar.cmd. Enter mantem a HP, mesmo
+com a fila travada. T troca de impressora e D abre o diagnostico sem instalar.
+Na credencial, Enter mantem a atual. Abra Eleven Impressao na Area de Trabalho.
+Confira a versao 2026.12.17.1. A Zebra nao precisa de atualizacao.
+
+Se a fila travar, abra Eleven Diagnostico A4. F abre somente a fila da HP.
+Confira papel, tampa, cabo e trabalhos pausados. V verifica de novo. O agente
+retoma quando a fila liberar. A consulta do driver tem prazo de 15 segundos.
+Em queue_busy o agente verifica de novo apos 3 segundos. Outras falhas, 30s.
+
+Se a fila da HP estiver pausada, confira os documentos pendentes. R e depois
+RETOMAR liberam somente a fila HP configurada. Documentos podem sair em seguida.
+Exige nome e driver HP, fila pausada e permissao local para gerenciar a HP.
+Se for um documento pausado, identifique-o e trate-o na propria fila da HP.
+O agente nao altera servicos nem outras filas. Mantenha Eleven Etiquetas aberto.
+Se o servico do Windows estiver parado, acione o suporte.
+Confira a fila e o papel antes de pedir outra copia.
+Nao apague o diario nem arquivos da fila. O agente nao reenvia trabalhos incertos.
 
 HP / A4 SEM SUMATRA — 2026.12.01.1
 Enderecos e PDFs usam o motor nativo do Windows 10/11 e o driver da HP.
@@ -75,7 +96,7 @@ ATUALIZAR O AGENTE / IMPRESSORA
 1. Aguarde o trabalho atual terminar e feche a janela Eleven Impressao.
 2. Extraia TODOS os arquivos do ZIP para uma pasta. Use a mesma conta Windows.
 3. Abra Instalar.cmd. Nao e necessario executar como administrador.
-4. Selecione o numero da fila que ja imprime no Windows. O nome da fila pode diferir do modelo.
+4. Enter mantem a A4 atual. Ao trocar ou instalar, selecione o numero da fila no Windows.
    A fila ja configurada tem prioridade na sugestao; confira a HP antes de aceitar.
 5. Na credencial, pressione Enter para MANTER a credencial existente.
    A primeira instalacao precisa da credencial exclusiva do dispositivo ERP.

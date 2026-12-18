@@ -28,11 +28,11 @@
               <button type="button" class="compact-exchange erp-control" :disabled="!canEditRates" :title="$t('dashboard.exchangeRates')" aria-haspopup="dialog" @click="handleHeaderClick">
                 <span class="compact-rate">
                   <span class="compact-rate-flags">🇺🇸→🇵🇾</span>
-                  <span>{{ typeof exchangeRates['G$'] === 'number' ? uiNumber(exchangeRates['G$'],0) : '7500' }}</span>
+                  <span>{{ typeof exchangeRates['G$'] === 'number' ? uiNumber(exchangeRates['G$'],0) : '—' }}</span>
                 </span>
                 <span class="compact-rate">
                   <span class="compact-rate-flags">🇺🇸→🇧🇷</span>
-                  <span>{{ typeof exchangeRates['R$'] === 'number' ? uiNumber(exchangeRates['R$'],2) : '5.85' }}</span>
+                  <span>{{ typeof exchangeRates['R$'] === 'number' ? uiNumber(exchangeRates['R$'],2) : '—' }}</span>
                 </span>
                 <svg v-if="canEditRates" class="compact-edit-icon" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
@@ -54,7 +54,8 @@
     <!-- Main Content -->
     <main class="dashboard-main">
       <div class="dashboard-content">
-        <DashboardQuickActions v-if="!authStore.isReseller" primary-only />
+        <DashboardQuickActions v-if="!authStore.isReseller || authStore.workingLocally" primary-only />
+        <template v-if="!authStore.workingLocally">
 
         <!-- Row 1: Large Inventory Card + Rastreamento -->
         <div class="main-top-grid">
@@ -85,19 +86,19 @@
             <!-- Alert stats -->
             <div class="inv-stats-row">
               <router-link to="/inventory?status=out_of_stock" class="inv-stat inv-stat-red" @click.stop>
-                <span class="inv-stat-count">{{ stockAlerts?.out_of_stock_count || 0 }}</span>
+                <span class="inv-stat-count">{{ stockAlerts?.out_of_stock_count ?? '—' }}</span>
                 <span class="inv-stat-label">{{ $tr("Sem estoque") }}</span>
               </router-link>
               <router-link to="/inventory?status=low_stock" class="inv-stat inv-stat-yellow" @click.stop>
-                <span class="inv-stat-count">{{ stockAlerts?.low_stock_count || 0 }}</span>
+                <span class="inv-stat-count">{{ stockAlerts?.low_stock_count ?? '—' }}</span>
                 <span class="inv-stat-label">{{ $tr("Estoque baixo") }}</span>
               </router-link>
               <router-link to="/inventory?status=overstocked" class="inv-stat inv-stat-purple" @click.stop>
-                <span class="inv-stat-count">{{ stockAlerts?.overstocked_count || 0 }}</span>
+                <span class="inv-stat-count">{{ stockAlerts?.overstocked_count ?? '—' }}</span>
                 <span class="inv-stat-label">{{ $tr("Em excesso") }}</span>
               </router-link>
               <router-link to="/inventory" class="inv-stat inv-stat-blue" @click.stop>
-                <span class="inv-stat-count">{{ stockAlerts?.grouped_items_count || 0 }}</span>
+                <span class="inv-stat-count">{{ stockAlerts?.grouped_items_count ?? '—' }}</span>
                 <span class="inv-stat-label">{{ $tr("Em grades") }}</span>
               </router-link>
             </div>
@@ -114,8 +115,8 @@
                   @click.stop
                 >
                   <div class="inv-product-alert-dot" :class="`adot-${stockAlertLevel(item)}`"></div>
-                  <div v-if="item.image_data" class="inv-product-thumb">
-                    <img :src="item.image_data" :alt="item.name" />
+                  <div v-if="item.has_image || item.image_data" class="inv-product-thumb">
+                    <ProductThumbnail :item="item" :alt="item.name" />
                   </div>
                   <div v-else class="inv-product-thumb inv-product-no-img">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -134,7 +135,7 @@
                 </router-link>
               </div>
               <div v-else class="inv-no-items">
-                <p>{{ $tr("Nenhum produto ainda") }}</p>
+                <p role="status">{{ productsState === 'ready' ? $tr("Nenhum produto ainda") : inventoryText(productsState === 'error' ? 'Não foi possível carregar a lista de produtos.' : 'Carregando itens...') }}</p>
                 <router-link to="/inventory" class="inv-no-items-link" @click.stop>{{ $tr("Ir para estoque →") }}</router-link>
               </div>
             </div>
@@ -238,22 +239,23 @@
             <div class="rate-grid-compact">
               <div class="rate-item-compact">
                 <span class="rate-label-compact">USD → G$</span>
-                <span class="rate-value-compact">{{ typeof exchangeRates['G$'] === 'number' ? uiNumber(exchangeRates['G$'],0) : '6400' }}</span>
+                <span class="rate-value-compact">{{ typeof exchangeRates['G$'] === 'number' ? uiNumber(exchangeRates['G$'],0) : '—' }}</span>
               </div>
               <div class="rate-item-compact">
                 <span class="rate-label-compact">USD → R$</span>
-                <span class="rate-value-compact">{{ typeof exchangeRates['R$'] === 'number' ? uiNumber(exchangeRates['R$'],2) : '5.45' }}</span>
+                <span class="rate-value-compact">{{ typeof exchangeRates['R$'] === 'number' ? uiNumber(exchangeRates['R$'],2) : '—' }}</span>
               </div>
             </div>
-            <p class="rate-updated-compact">{{ $tr("Atualizado:") }} {{ formatDate(new Date().toISOString()) }}</p>
+            <p class="rate-updated-compact">{{ $tr("Atualizado:") }} {{ lastUpdated ? formatDate(lastUpdated) : '—' }}</p>
           </div>
 
         </div>
+        </template>
       </div>
     </main>
 
     <!-- Footer -->
-    <footer class="dashboard-footer">
+    <footer v-if="!authStore.workingLocally" class="dashboard-footer">
       <div class="footer-content">
         <div class="footer-left">
           <div class="footer-info">
@@ -317,6 +319,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useCurrencyStore } from '@/stores/currency'
 import RastreamentoCard from '@/components/RastreamentoCard.vue'
 import FolgasCard from '@/components/FolgasCard.vue'
+import ProductThumbnail from '@/components/inventory/ProductThumbnail.vue'
 import DashboardQuickActions from '@/components/dashboard/DashboardQuickActions.vue'
 import AddressSummaryCard from '@/components/dashboard/AddressSummaryCard.vue'
 import SalesSummaryCard from '@/components/dashboard/SalesSummaryCard.vue'
@@ -344,6 +347,7 @@ const showExchangeRateHeaderModal = ref(false)
 // Exchange rate state (local to avoid dependency issues)
 const stockAlerts = ref<AlertSummary | null>(null)
 const recentInventoryItems = ref<InventoryItem[]>([])
+const productsState = ref<'loading' | 'ready' | 'error'>('loading')
 
 // System status
 type StatusState = 'online' | 'offline' | 'checking'
@@ -352,7 +356,7 @@ const dbStatus = ref<StatusState>('checking')
 let healthInterval: ReturnType<typeof setInterval> | null = null
 
 async function checkHealth() {
-  if (!isActive() || authStore.isReseller) return
+  if (!isActive() || authStore.isReseller || authStore.workingLocally || document.hidden) return
   try {
     const h = await healthAPI.check()
     if (!isActive()) return
@@ -455,21 +459,33 @@ const loadExchangeRates = () => currencyStore.loadCurrentRates()
 
 let timeInterval: ReturnType<typeof setInterval> | null = null
 
-onMounted(async () => {
-  updateTime()
-  timeInterval = setInterval(updateTime, 1000)
-
-  // Load exchange rates, dashboard data, and stock alerts
+let dashboardGeneration = 0
+async function loadDashboard() {
+  const generation = ++dashboardGeneration
+  if (healthInterval) clearInterval(healthInterval)
+  if (authStore.workingLocally) return
+  const current = () => isActive() && !authStore.workingLocally && dashboardGeneration === generation
+  productsState.value = 'loading'
+  stockAlerts.value = null
+  recentInventoryItems.value = []
   await loadExchangeRates()
-  if (!isActive()) return
-  inventoryAPI.getAlertsSummary().then(data => { if (isActive()) stockAlerts.value = data }).catch(() => {})
-  inventoryAPI.getItems({ page_size: 10, sort_by: 'updated_at' }).then(data => { if (isActive()) recentInventoryItems.value = data.items }).catch(() => {})
-
-  // Health check — run once immediately, then every 30s
+  if (!current()) return
+  inventoryAPI.getAlertsSummary().then(data => { if (current()) stockAlerts.value = data }).catch(() => {})
+  inventoryAPI.getItems({ page_size: 8, sort_by: 'updated_at', include_images: false }).then(data => {
+    if (!current()) return
+    recentInventoryItems.value = data.items
+    productsState.value = 'ready'
+  }).catch(() => { if (current()) productsState.value = 'error' })
   if (!authStore.isReseller) {
-    checkHealth()
+    void checkHealth()
     healthInterval = setInterval(checkHealth, 30_000)
   }
+}
+watch(() => authStore.workingLocally, loadDashboard)
+onMounted(() => {
+  updateTime()
+  timeInterval = setInterval(updateTime, 1000)
+  void loadDashboard()
 })
 
 onUnmounted(() => {

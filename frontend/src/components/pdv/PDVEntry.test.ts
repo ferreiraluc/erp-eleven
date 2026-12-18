@@ -191,6 +191,101 @@ describe('PDV customer picker', () => {
     expect(mocks.selectCustomer).toHaveBeenLastCalledWith({id:'new-directory',source:'cadastro'})
   })
 
+describe('PDV customer paste', () => {
+  async function open(query = '') {
+    const i18n = mount(PDVCustomerPicker, { customerId: null, customerName: null })
+    if (query) await set('#pdv-customer-search', query)
+    container.querySelector<HTMLButtonElement>('[aria-label="Novo Cliente"]')!.click()
+    await nextTick()
+    return i18n
+  }
+  const input = (id: string) => document.querySelector<HTMLInputElement>('#customer-form-' + id)!
+  const submit = async () => {
+    document.querySelector('.modal-body')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await tick()
+  }
+  async function paste(text: string) {
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { getData: (kind: string) => kind === 'text/plain' ? text : '' } })
+    input('address').dispatchEvent(event)
+    await nextTick()
+    return event.defaultPrevented
+  }
+
+  it('prepares a complete editable entry locally and links only when the cashier submits', async () => {
+    mocks.createCustomer.mockResolvedValue({ id: 'dir-1', nome: 'Ana Ávila' })
+    const i18n = await open('Ana')
+    expect(await paste('Nome: Ana Ávila\nWhatsApp: +55 (11) 91234-5678\nCPF: 123.456.789-09\nEmail: ana@example.test\nEndereço: Rua A, 42\nCEP: 01234-123')).toBe(true)
+    await tick()
+    expect(mocks.searchCustomers).not.toHaveBeenCalled()
+    expect(mocks.createCustomer).not.toHaveBeenCalled()
+    expect(mocks.selectCustomer).not.toHaveBeenCalled()
+    expect(input('name').value).toBe('Ana Ávila')
+    expect(input('phone').value).toBe('+55 (11) 91234-5678')
+    expect(input('email').value).toBe('ana@example.test')
+    expect(input('address').value).toBe('Rua A, 42\nCEP: 01234-123')
+    expect(document.querySelector<HTMLInputElement>('.document-row input')?.value).toBe('12345678909')
+    i18n.global.locale.value = 'es'
+    await nextTick()
+    expect(document.querySelector('#customer-paste-feedback')?.textContent).toContain('Datos completados')
+    await submit()
+    expect(mocks.createCustomer).toHaveBeenCalledExactlyOnceWith({
+      nome: 'Ana Ávila', email: 'ana@example.test', telefone: '+5511912345678', telefone_pais: 'BR', ativo: true,
+      cpf: '12345678909', documentos: [{ pais: 'BR', tipo: 'CPF', numero: '12345678909' }], endereco: 'Rua A, 42\nCEP: 01234-123',
+    })
+    expect(mocks.selectCustomer).toHaveBeenCalledExactlyOnceWith({ id: 'dir-1', source: 'cadastro' })
+  })
+
+  it('keeps local country selection explicit, supports undo and preserves typed values', async () => {
+    await open()
+    expect(await paste('Rua da Paz, 20')).toBe(false)
+    input('name').value = 'Ana Lima'
+    input('name').dispatchEvent(new Event('input'))
+    input('address').value = 'Rua da Paz, 20'
+    input('address').dispatchEvent(new Event('input'))
+    await nextTick()
+    await paste('Telefone: 0981 234567\nCI: 1.234.567\nCalle Falsa 123')
+    expect(input('address').value).toBe('Rua da Paz, 20')
+    expect(input('name').value).toBe('Ana Lima')
+    expect(document.querySelector('#customer-phone-preview')).toBeNull()
+    await submit()
+    expect(mocks.createCustomer).not.toHaveBeenCalled()
+    expect(document.querySelector('.error-msg')?.textContent).toContain('Escolha o país')
+    document.querySelector<HTMLButtonElement>('#customer-paste-feedback button')!.click()
+    await nextTick()
+    expect(input('name').value).toBe('Ana Lima')
+    expect(input('phone').value).toBe('')
+    expect(document.querySelector('.document-row')).toBeNull()
+    expect(input('address').value).toBe('Rua da Paz, 20')
+  })
+
+  it('avoids assigning another person’s document to a customer in progress', async () => {
+    await open('Ana')
+    await paste('Nome: Marcela Braga\nCPF: 12345678909')
+    expect(document.querySelector('#customer-paste-feedback')?.textContent).toContain('diferem')
+    expect(input('name').value).toBe('Ana')
+    expect(document.querySelector('.document-row')).toBeNull()
+    await paste('CPF: 12345678909\nCPF: 99988877766')
+    expect(document.querySelector('#customer-paste-feedback')?.textContent).toContain('conflitantes')
+    expect(input('address').value).toBe('')
+    expect(mocks.createCustomer).not.toHaveBeenCalled()
+  })
+
+  it('supports a Paraguayan CI with no CPF and does not duplicate a repeated paste', async () => {
+    await open()
+    mocks.createCustomer.mockResolvedValue({ id: 'dir-py', nome: 'Ana Ramos' })
+    const message = 'Nombre: Ana Ramos\nTeléfono: +595 981 234567\nC.I.: 1.234.567'
+    await paste(message)
+    await paste(message)
+    expect(document.querySelectorAll('.document-row')).toHaveLength(1)
+    await submit()
+    expect(mocks.createCustomer).toHaveBeenCalledExactlyOnceWith({
+      nome: 'Ana Ramos', telefone: '+595981234567', telefone_pais: 'PY', ativo: true, cpf: null,
+      documentos: [{ pais: 'PY', tipo: 'CI', numero: '1234567' }],
+    })
+  })
+})
+
 it('opens manual item entry without focusing a text input automatically', async () => {
   mount(PDVAvulsoModal)
   await nextTick()

@@ -16,9 +16,12 @@ vi.mock('@/directives/erpDialog', () => ({ vErpDialog: {} }))
 let app: App | null, root: HTMLDivElement
 const detected = vi.fn()
 async function flush() { for (let i = 0; i < 12; i++) { await Promise.resolve(); await nextTick() } }
-async function mount() {
+function openScanner() {
   root = document.createElement('div'); document.body.append(root)
   app = createApp(BarcodeScanner, { onBarcodeDetected: detected }); app.mount(root)
+}
+async function mount() {
+  openScanner()
   await vi.waitFor(() => expect(camera.start).toHaveBeenCalled())
   await flush()
 }
@@ -29,7 +32,7 @@ beforeEach(() => {
   camera.apply.mockResolvedValue(undefined); camera.enumerate.mockResolvedValue([])
   vi.stubGlobal('navigator', { mediaDevices: { enumerateDevices: camera.enumerate }, vibrate: vi.fn() })
 })
-afterEach(() => { app?.unmount(); app = null; root?.remove(); vi.unstubAllGlobals(); localStorage.clear() })
+afterEach(() => { app?.unmount(); app = null; root?.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear() })
 
 it('accepts a QR only once when consecutive camera frames detect the same code', async () => {
   await mount()
@@ -98,12 +101,54 @@ const devices = [
   { kind: 'videoinput', deviceId: 'front', label: 'Front Camera' },
 ]
 
+it('shows startup immediately and starts the rear camera if enumeration stalls', async () => {
+  vi.useFakeTimers()
+  let release!: (devices: unknown[]) => void
+  camera.enumerate.mockReturnValueOnce(new Promise(resolve => { release = resolve })).mockResolvedValueOnce(devices)
+  openScanner()
+  await nextTick()
+  expect(root.querySelector('[role=status]')?.textContent).toContain('Preparando câmera')
+  expect(camera.start).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(300)
+  await vi.dynamicImportSettled()
+  await flush()
+  expect(camera.start).toHaveBeenCalledOnce()
+  expect(camera.start.mock.calls[0][0]).toEqual({ facingMode: 'environment' })
+  expect(root.querySelector('.erp-dropdown')).not.toBeNull()
+  release([]); await flush()
+  expect(root.querySelector('.erp-dropdown')).not.toBeNull()
+  expect(camera.start).toHaveBeenCalledOnce()
+})
+
+it('ignores discovery after closing or typing a code while opening the reader', async () => {
+  let release!: (devices: unknown[]) => void
+  camera.enumerate.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+  openScanner()
+  const field = root.querySelector<HTMLInputElement>('.manual-input')!
+  field.value = 'INV-MANUAL'; field.dispatchEvent(new Event('input')); await nextTick()
+  root.querySelector<HTMLButtonElement>('.manual-btn')!.click()
+  app!.unmount(); app = null
+  release(devices); await flush()
+  expect(camera.start).not.toHaveBeenCalled()
+  expect(detected).toHaveBeenCalledExactlyOnceWith('INV-MANUAL')
+})
+
+it('selects the physical rear camera once labels become available after permission', async () => {
+  camera.enumerate.mockResolvedValueOnce([]).mockResolvedValueOnce(devices)
+  camera.settings.mockReturnValueOnce({ deviceId: 'virtual' }).mockReturnValue({ deviceId: 'back' })
+  await mount()
+  expect(camera.start).toHaveBeenCalledTimes(2)
+  expect(camera.start.mock.calls[1][0]).toBe('back')
+  expect(camera.stop).toHaveBeenCalledOnce()
+})
+
 it('honors the saved camera, stops it when switching, and rejects frames from the old camera', async () => {
   localStorage.setItem('eleven:scanner:camera', 'front')
   camera.enumerate.mockResolvedValue(devices)
   camera.settings.mockReturnValueOnce({ deviceId: 'front' }).mockReturnValue({ deviceId: 'back' })
   await mount()
   expect(camera.start).toHaveBeenCalledTimes(1)
+  expect(camera.enumerate).toHaveBeenCalledOnce()
   expect(camera.start.mock.calls[0][0]).toBe('front')
   const oldFrame = camera.start.mock.calls[0][2]
   await chooseDropdown(root.querySelector('.erp-dropdown'), 'back'); await flush()
@@ -119,7 +164,8 @@ it('honors the saved camera, stops it when switching, and rejects frames from th
 
 it('does not replace a manual lens choice when the first permission-time enumeration completes late', async () => {
   let enumerated!: (devices: unknown[]) => void
-  camera.enumerate.mockResolvedValueOnce(devices).mockReturnValueOnce(new Promise(resolve => { enumerated = resolve }))
+  camera.enumerate.mockResolvedValueOnce([devices[0], { ...devices[1], label: '' }])
+    .mockReturnValueOnce(new Promise(resolve => { enumerated = resolve }))
   camera.settings.mockReturnValueOnce({ deviceId: 'back' }).mockReturnValue({ deviceId: 'front' })
   await mount()
   await chooseDropdown(root.querySelector('.erp-dropdown'), 'front'); await flush()

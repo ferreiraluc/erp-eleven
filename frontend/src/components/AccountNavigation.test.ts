@@ -18,6 +18,9 @@ vi.mock('@/components/RastreamentoCard.vue', () => ({ default: { render: () => n
 vi.mock('@/components/FolgasCard.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/dashboard/AddressSummaryCard.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/dashboard/SalesSummaryCard.vue', () => ({ default: { render: () => null } }))
+// Settings mounts both integrations. Keep navigation independent of network probes.
+vi.mock('@/components/tracking/WoncaMonitoringPanel.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/currency/BonanzaSyncPanel.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/pdv/PDVPrinterModal.vue', () => ({ default: { template: '<div class="printer-dialog">Ticket printer settings</div>' } }))
 
 let app: App | undefined, element: HTMLElement, testPinia: Pinia

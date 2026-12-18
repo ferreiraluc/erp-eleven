@@ -1,4 +1,5 @@
-import { searchable, searchCatalog, type CatalogRow, type Searchable } from './catalogSearch'
+import { buildCatalogIndex, searchCatalog, type CatalogRow } from './catalogSearch'
+import { offlineSearch } from './offlineCatalogSearch'
 const DB = 'eleven-catalog-v1',
   MAX_ROWS = 75000,
   MAX_BYTES = 64 * 1024 * 1024
@@ -8,7 +9,7 @@ let db: IDBDatabase,
   stage = '',
   count = 0,
   bytes = 0,
-  index: Searchable[] = []
+  index = buildCatalogIndex([])
 let stageRows: CatalogRow[] = []
 const request = <T>(r: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -53,7 +54,7 @@ async function run(type: string, data: any) {
           db.transaction('entries').objectStore('entries').index('batch').getAll(generation),
         )
       : []
-    index = rows.map((entry) => searchable(entry.row))
+    index = buildCatalogIndex(rows.map((entry) => entry.row))
     return meta || { count: 0, bytes: 0, syncedAt: 0 }
   }
   if (type === 'begin') {
@@ -86,6 +87,9 @@ async function run(type: string, data: any) {
     return { count, bytes }
   }
   if (type === 'finish') {
+    // Keep text and QR lookup on the previous generation until both are ready
+    // and the new metadata has committed.
+    const prepared = buildCatalogIndex(stageRows)
     const old = generation,
       meta = { generation: stage, count, bytes, syncedAt: Date.now() }
     const tx = db.transaction('meta', 'readwrite')
@@ -93,15 +97,19 @@ async function run(type: string, data: any) {
     tx.objectStore('meta').delete(scope + ':stage')
     await committed(tx)
     generation = stage
-    index = stageRows.map(searchable)
+    index = prepared
     stageRows = []
     void eraseBatch(old).catch(() => {})
     return meta
   }
-  if (type === 'search') return searchCatalog(index, data.query, data.filters, data.limit)
+  if (type === 'search') {
+    const offset = Math.min(MAX_ROWS, Math.max(0, Math.trunc(data.offset) || 0))
+    if (data.local) return offlineSearch(index, data.query, data.filters, data.limit, offset).items
+    return searchCatalog(index, data.query, data.filters, offset + data.limit).slice(offset)
+  }
   if (type === 'close') {
     db?.close()
-    index = []
+    index = buildCatalogIndex([])
     stageRows = []
     return true
   }

@@ -29,6 +29,18 @@ afterEach(() => {
 })
 
 describe('Inventory filters', () => {
+  it('keeps the full group count and the enabled state in the labelled filter group', async () => {
+    await mount({
+      statusChips: [], status: '', brands: [], brand: '', categories: [], category: '', location: '',
+      hasGroups: true, groupMode: true, counts: { group_count: 1351 },
+    })
+    const group = container.querySelector('[role="group"][aria-label="Filtros de estoque"]')
+    const toggle = button('Ver grades')
+    expect(group?.contains(toggle)).toBe(true)
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.querySelector('.chip-count')?.textContent).toBe('1351')
+  })
+
   it('groups stock states in one dropdown and emits operational filter changes', async () => {
     const onStatus = vi.fn(), onLocation = vi.fn(), onToggleGroups = vi.fn()
     await mount({

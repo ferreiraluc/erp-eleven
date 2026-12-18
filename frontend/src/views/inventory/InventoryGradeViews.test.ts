@@ -26,7 +26,7 @@ const item = (id: string, overrides: Partial<InventoryItem> = {}) => ({ id, name
 const a = () => item('a', { group_key: 'Grade A', image_data: photo, barcode: '123456789' })
 const b = () => item('b', { group_key: 'Grade A', size: 'M', stock_loja: 0, stock_deposito: 3 })
 const group = () => ({ group_key: 'Grade A', items: [a(), b()], total_stock: 6, matching_count: 1 })
-async function flush() { for (let i = 0; i < 12; i++) { await Promise.resolve(); await nextTick() } }
+async function flush() { await nextTick(); await vi.dynamicImportSettled(); for (let i = 0; i < 12; i++) { await Promise.resolve(); await nextTick() } }
 async function mount() {
   root = document.createElement('div'); document.body.append(root)
   const pinia = createPinia(); setActivePinia(pinia)

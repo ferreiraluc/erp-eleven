@@ -68,7 +68,7 @@ function removeItem(index: number) { productRequest++; productIndex.value = null
 function makeAvulso(index: number, value: boolean) { const line = model.value.items[index]; line.is_avulso = value; line.item_id = undefined; line.item_sku = undefined; if (!value) { line.item_name = ''; productIndex.value = index } }
 function chooseProduct(product: InventoryItem) { if (productIndex.value === null) return; const line = model.value.items[productIndex.value]; if (line) Object.assign(line,{item_id:product.id,item_name:product.name,item_sku:product.sku_internal,item_size:product.size,item_color:product.color,item_category:product.category,is_avulso:false}); productIndex.value = null; products.value = [] }
 async function searchProducts() { const current = ++productRequest; searching.value = true; error.value = ''
-  try { const result = await inventoryAPI.getItems({search:productSearch.value,status:'active',page_size:20}); if (current === productRequest) products.value = result.items.filter(p=>p.is_active) }
+  try { const result = await inventoryAPI.getItems({search:productSearch.value,status:'active',page_size:20,include_images:false}); if (current === productRequest) products.value = result.items.filter(p=>p.is_active) }
   catch(e) { if (current === productRequest) error.value = saleError(e) } finally { if (current === productRequest) searching.value = false }
 }
 async function searchClients() { const current = ++clientRequest; if (customerSearch.value.trim().length < 2) { clients.value=[]; return }

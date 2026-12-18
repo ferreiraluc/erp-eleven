@@ -19,7 +19,9 @@ const api = axios.create({
 // Request interceptor to add auth token
 api.interceptors.request.use((config) => {
   const token = storedToken()
-  if (isOfflineReadOnly(token) && !['get', 'head', 'options'].includes((config.method || 'get').toLowerCase()) && config.url !== '/api/auth/login') {
+  const validation = config.url === '/api/auth/me' && config.method === 'get'
+  const login = config.url === '/api/auth/login' && config.method === 'post'
+  if (navigator.onLine === false || (isOfflineReadOnly(token) && !validation && !login)) {
     throw new axios.AxiosError('Consulta offline: conecte-se para realizar alterações.', 'ERR_OFFLINE_READ_ONLY', config)
   }
   if (config.url === '/api/auth/login') config.headers.delete('Authorization')
@@ -32,6 +34,10 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const sentToken = error.config?.headers?.Authorization
+    if (sentToken && sentToken === `Bearer ${storedToken()}` && !isOfflineReadOnly(storedToken()) &&
+        error.config?.url !== '/api/auth/me' && error.code === 'ERR_NETWORK') {
+      window.dispatchEvent(new Event('erp:check-connection'))
+    }
     if (error.response?.status === 401 && sentToken && sentToken === `Bearer ${storedToken()}`) {
       clearSession()
       window.dispatchEvent(new Event('erp:session-expired'))

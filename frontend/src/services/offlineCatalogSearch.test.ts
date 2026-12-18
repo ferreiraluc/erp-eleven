@@ -15,6 +15,18 @@ it('paginates all 50,000 synthetic products and resolves an exact identity beyon
   expect(new Set([...first.items, ...next.items].map(row => row.id)).size).toBe(100)
   expect(offlineSearch(index, 'INV-049999', {}).items[0]?.id).toBe('49999')
 })
+it('keeps QR pages, review and local availability filters scoped to the saved generation', () => {
+  const code = 'INV-ABC234'
+  const available = item(1, { inventory_code: code })
+  const unknown = item(2, { inventory_code: code, stock_confirmed: false, available_stock: null })
+  const held = item(3, { inventory_code: code, available_loja: 0, reserved_loja: 2 })
+  const index = offlineIndex([available, unknown, held])
+  expect(offlineSearch(index, ' inv-abc234 ', {}, 1, 1)).toEqual({ items: [unknown], total: 3 })
+  expect(offlineSearch(index, code, { location_stock: 'loja' })).toEqual({ items: [available], total: 1 })
+  expect(offlineSearch(index, code, { status: 'review' })).toEqual({ items: [unknown], total: 1 })
+  expect(offlineSearch(index, code, { receiving_lot_id: 'lot' })).toEqual({ items: [], total: 0 })
+  expect(offlineSearch(offlineIndex([item(4)]), code, {})).toEqual({ items: [], total: 0 })
+})
 it('keeps physical/reserved/available quantities distinct and never treats unknown stock as zero', () => {
   const known = item(1, { brand: 'Boss', category: 'Roupas' }), unknown = item(2, { stock_confirmed: false, available_stock: null, stock_loja: null })
   const out = item(3, { current_stock: -1, stock_loja: -1, available_stock: -1, available_loja: -1 })
@@ -24,6 +36,13 @@ it('keeps physical/reserved/available quantities distinct and never treats unkno
   expect(offlineSearch(index, '', { location_stock: 'loja' }).items.map(row => row.id)).toEqual(['1'])
   expect(offlineSearch(index, '', { receiving_lot_id: 'unavailable' }).items).toEqual([])
   expect(offlineFacets([known, unknown])).toMatchObject({ brands: ['Boss'], categories: ['Roupas'] })
+})
+it('preserves the stock screen filters across an outage', () => {
+  const index = offlineIndex([item(1, { min_stock: 6, available_stock: 0 }), item(2, { max_stock: 3 }),
+    item(3, { stock_confirmed: false }), item(4, { current_stock: 0 }), item(5, { current_stock: 0, is_active: false })])
+  for (const [i, status] of ['low_stock', 'overstocked', 'unknown_stock', 'out_of_stock'].entries()) {
+    expect(offlineSearch(index, '', { status }).items.map(row => row.id)).toEqual([String(i + 1)])
+  }
 })
 it('accepts only bounded JPEG preview data, never arbitrary URLs, SVG or full originals', () => {
   expect(validOfflineThumbnail('data:image/jpeg;base64,/9j/AA==')).toBe(true)

@@ -1,8 +1,64 @@
 # Impressão da Eleven no Windows
 
-## HP / A4 sem Sumatra — 01/12/2026
+## Fila HP / A4 e recuperação no Windows — 17/12/2026
 
-O agente **2026.12.01.1** usa `Windows.Data.Pdf` para preparar PDFs e
+**Atualize o agente na mesma conta do Windows que usa a HP.** Aguarde o
+documento em andamento, feche Eleven Impressao, extraia todo o ZIP de
+documentos e execute `Instalar.cmd`. Se já houver instalação, Enter mantém a
+impressora mesmo com o driver sem resposta, T troca a fila e D abre somente o
+diagnóstico antes da atualização. Pressione Enter na credencial para mantê-la.
+Abra o atalho Eleven Impressao e confira **2026.12.17.1**. Pendências
+autorizadas voltam a ser processadas. Não é preciso reinstalar a Zebra.
+Publicar o ERP por si só não atualiza o Windows.
+
+O agente passou a consultar o spooler no início, antes de baixar um novo
+documento e após cada envio aceito ou incerto. Uma consulta concluída há até
+dois segundos é reutilizada para o próximo download. As consultas de driver
+rodam em um processo auxiliar de leitura com prazo de 15 segundos. Se
+travarem, o agente encerra só esse auxiliar e volta a verificar. Ele preserva
+o diário e a mesma reserva do trabalho enquanto aguarda a fila ficar livre.
+Quando a fila está ociosa, o agente evita ler o histórico inteiro a cada ciclo.
+
+### Quando a HP para
+
+1. Abra **Eleven Diagnostico A4** na Área de Trabalho. Verificar não imprime.
+   Use **F** para abrir a fila da HP configurada e **V** para verificar de novo.
+   Mantenha a Zebra e o Eleven Etiquetas em funcionamento.
+2. Confira cabo, energia e papel. Se houver um documento parado, identifique
+   o trabalho na janela da HP antes de agir sobre ele pelo próprio Windows.
+   O agente não cancela nem reinicia documentos.
+3. Se a **fila inteira da HP** estiver pausada, confira os documentos pendentes
+   antes de pressionar **R** e digitar **RETOMAR**. Eles poderão sair em seguida.
+   A ação exige que o nome local e o driver sejam da HP, que a configuração
+   continue apontando para a mesma fila e que a conta já tenha permissão.
+   Não retoma documentos pausados individualmente.
+4. Quando a fila ficar livre, o agente ativo prossegue sozinho. Se o próprio
+   serviço do Windows estiver indisponível ou se o driver não responder,
+   procure suporte. O agente não altera serviços nem eleva permissões.
+   Não apague arquivos do spooler, `claim.json` ou `journal`. Confira qualquer
+   envio incerto antes de pedir nova cópia no ERP.
+
+| Código local | O que conferir |
+| --- | --- |
+| `queue_busy` | Documento pendente. Aguarda até 7 s na consulta e tenta outra vez após 3 s. |
+| `queue_paper`, `queue_offline` | Papel, tampa ou conexão com a HP. |
+| `queue_paused`, `document_paused` | Pausa da fila inteira ou de um documento específico, respectivamente. |
+| `queue_error` | Falha apontada pela fila ou por um documento. |
+| `queue_timeout`, `spooler_stopped` | Consulta sem resposta ou serviço parado. |
+| `queue_missing`, `queue_check_failed` | Impressora ausente, acesso insuficiente ou consulta inconclusiva. |
+
+Exceto em `queue_busy`, a nova tentativa após falha ocorre em 30 s. O agente
+não cancela nem apaga documentos do Windows. O diagnóstico depende dos
+estados informados pelo driver. Consulte a documentação da Microsoft sobre
+[consultas que podem bloquear](https://learn.microsoft.com/en-us/windows/win32/printdocs/getprinter),
+[estados da fila](https://learn.microsoft.com/en-us/dotnet/api/system.printing.printqueuestatus),
+[estados dos documentos](https://learn.microsoft.com/en-us/dotnet/api/system.printing.printjobstatus),
+[abertura da fila](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/rundll32-printui)
+e [retomada de uma fila específica](https://learn.microsoft.com/en-us/dotnet/api/system.printing.printqueue.resume).
+
+## Motor nativo para PDFs A4
+
+O agente usa `Windows.Data.Pdf` para preparar PDFs e
 `System.Drawing.Printing` com o driver instalado para enviá-los ao spooler.
 Endereços, listas de estoque, PDFs avulsos e etiquetas de frete do perfil
 `documents` não abrem Sumatra. O instalador desse perfil não o exige.
@@ -11,8 +67,7 @@ HP: a linha HP Laser 107 usa SPL, e o driver faz essa conversão.
 
 A fila continua sendo `PrintJob`, com a mesma credencial, coleta idempotente,
 diário persistente e trava contra duas instâncias. Não migra nem limpa trabalhos.
-Como na Zebra, o próximo trabalho é processado assim que o anterior é confirmado;
-sem trabalhos, a consulta ocorre a cada três segundos. Uma falha temporária de
+Sem trabalhos, a consulta ao ERP ocorre a cada três segundos. Uma falha temporária de
 download ou de disponibilidade do spooler **antes do envio** conserva o mesmo
 trabalho em preparação para tentar novamente em 30 segundos. Recusas permanentes
 do download (por exemplo, autorização revogada) e PDFs inválidos falham sem envio.
@@ -24,8 +79,9 @@ O papel é A4, uma cópia, frente única, preto e branco; respeita a área impri
 do driver, conserva retrato/paisagem e reduz só quando necessário, sem ampliar
 etiquetas pequenas. Páginas são imagens rasterizadas, não vetores enviados à HP.
 
-O processo auxiliar é isolado por trabalho e tem prazo de dois minutos. Código
-20 indica falha comprovada **antes** de chamar a impressão; erro depois dessa
+O renderizador é isolado por trabalho e tem prazo de dois minutos. O comando
+repassa o código de saída original do script ao agente. Código
+20 indica falha comprovada **antes** de chamar a impressão. Erro depois dessa
 chamada ou timeout permanece incerto. Não há fallback automático para Sumatra nem
 reenvio de documentos despachados. Uma falha conhecida antes do envio libera o
 próximo trabalho; um processo possivelmente ainda ativo conserva a proteção.
@@ -33,16 +89,10 @@ Temporários são limpos após encerramento confirmado, inclusive na recuperaç�
 Diários antigos incertos continuam preservados e conferidos pela identidade do
 processo, sem matar programas externos ou apagar filas para destravar.
 
-**Instalar na loja:** feche somente Eleven Impressao, extraia todo o novo ZIP e
-execute `Instalar.cmd` na mesma conta Windows. Confira a HP sugerida e pressione
-Enter para manter a credencial. Abra o atalho Eleven Impressao e confira
-`2026.12.01.1` e `Motor PDF nativo do Windows`. Eleven Etiquetas permanece separado.
-Atualizar o Render não instala o programa no Windows; não desinstale o driver.
-Ao abrir o agente, pendências autorizadas podem ser processadas normalmente.
-
-Validação automatizada: renderização real de PDF com várias páginas no Windows,
-conteúdo/orientação, limites, preparação interrompida, recuperação e ausência de
-reenvio. Os testes não chamam `Print()` nem enviam trabalhos ao spooler. Ainda é
+Os testes do agente cobrem renderização de PDF com várias páginas no Windows,
+conteúdo e orientação, limites, preparação interrompida, estados da fila,
+confirmação manual, prazos, recuperação e ausência de reenvio. Não chamam
+`Print()`, não reiniciam serviços nem enviam trabalhos ao spooler. Ainda é
 necessário conferir na HP real um endereço e um PDF de várias páginas após a
 instalação. Remover Sumatra elimina essa dependência; não garante ausência de
 falhas de driver, spooler, cabo ou impressora. `submitted` continua sendo aceite

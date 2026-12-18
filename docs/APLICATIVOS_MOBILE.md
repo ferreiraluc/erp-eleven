@@ -66,12 +66,19 @@ limites não equivalem ao consumo total de RAM. Originais, fotos adicionais,
 custos e dados de clientes não são copiados por esse mecanismo. A quota real e
 a remoção de armazenamento pelo sistema podem reduzir a disponibilidade.
 
-Ao perder a rede, o aplicativo pode mostrar uma tela exclusiva de consulta com
-busca, filtros, scanner, detalhes e miniaturas já salvas. `isAuthenticated`
-permanece falso e os módulos operacionais são desmontados. O cliente HTTP também
-bloqueia mutações iniciadas por callbacks antigos; não existe fila/replay de
-vendas, pagamentos, movimentações ou impressões. Reencontrar um produto no cache
-não autoriza uma venda nem valida estoque.
+Em uma sessão já validada e ainda aberta, a perda de rede preserva a tela.
+Uma faixa informa a desconexão. Dashboard, Estoque e PDV continuam acessíveis
+conforme o perfil. É possível buscar o saldo salvo e montar um rascunho no PDV.
+O cliente HTTP bloqueia leituras e gravações do ERP até revalidar a sessão.
+Enquanto a tela estiver visível e o dispositivo informar que há rede, a
+revalidação é repetida a cada 30 segundos. Na volta, confira o saldo e os
+valores do carrinho. Nenhuma venda, alteração, impressão ou cobrança é enviada
+automaticamente. Um envio anterior com resultado incerto conserva a chave
+original para conferência.
+
+Se o processo nativo foi encerrado e só existe a identidade mínima do cofre,
+a tela fica restrita a busca, filtros, scanner, detalhes e miniaturas já salvas.
+Nos dois casos `isAuthenticated` permanece falso durante a desconexão.
 
 A identidade mínima confirmada por `/auth/me` fica junto do token, nonce da
 instalação e expiração no cofre nativo existente (Android Keystore/Keychain),

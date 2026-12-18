@@ -22,18 +22,33 @@ function Acknowledge($path, $record) {
     $record.acked = $true
     $script:stage = 'journal_write'
     Save-Journal $path $record
+    if ($profile -eq 'documents' -and $record.status -in @('submitted','uncertain')) {
+        # Check the actual spooler before taking another job, even if this was
+        # the last document. Never change a completed ERP outcome here.
+        $script:queueCheckPending = $true
+        $script:lastQueueCheck = $null
+    }
 }
 
 function Process-Job($record, $recordPath, $pdf) {
+    if ($profile -eq 'documents' -and $record.status -eq 'preparing') {
+        # Check before downloading, including recovery of a durable claim.
+        # Offline printers must not trigger repeated downloads of the same PDF.
+        if (-not $script:lastQueueCheck -or $script:lastQueueCheck.ElapsedMilliseconds -gt 2000) {
+            Assert-DocumentQueueReady $config.printer
+        }
+        $script:lastQueueCheck = $null
+        $script:stage = 'process_job'
+    }
     $download = {
         param($destination)
         Invoke-WebRequest -Uri ($config.server + "/api/printing/agent/jobs/$($record.id)/pdf") -Headers @{ Authorization = 'Bearer ' + $token } -OutFile $destination -UseBasicParsing -TimeoutSec 30 -MaximumRedirection 0
     }
     $preflight = {
-        if ((Get-Service -Name Spooler).Status -ne 'Running') { throw 'Spooler parado' }
-        if (@([Drawing.Printing.PrinterSettings]::InstalledPrinters) -notcontains $config.printer) { throw 'Fila ausente' }
-        if ($config.profile -eq 'tickets' -and -not (Test-Path -LiteralPath $config.sumatra)) { throw 'Sumatra ausente' }
         if ($config.profile -eq 'tickets') {
+            if ((Get-Service -Name Spooler).Status -ne 'Running') { throw 'Spooler parado' }
+            if (@([Drawing.Printing.PrinterSettings]::InstalledPrinters) -notcontains $config.printer) { throw 'Fila ausente' }
+            if (-not (Test-Path -LiteralPath $config.sumatra)) { throw 'Sumatra ausente' }
             if ($record.profile -ne 'tickets') { throw 'Trabalho sem perfil de ticket.' }
             if ($record.paper_mode -eq 'continuous' -and -not (Test-Path -LiteralPath (Join-Path $root 'TicketContinuo.ps1'))) { throw 'Atualize o Eleven Tickets para bobina continua.' }
             $printerSettings = New-Object Drawing.Printing.PrinterSettings
@@ -49,8 +64,7 @@ function Process-Job($record, $recordPath, $pdf) {
     $dispatch = {
         param($entry, $path, $document)
         if ($config.profile -ne 'tickets') {
-            $command = "& '" + (Join-Path $root 'Documentos.ps1').Replace("'", "''") + "' -Pdf '" + $document.Replace("'", "''") + "' -Printer '" + $config.printer.Replace("'", "''") + "' -JobId '" + [Guid]::Parse($entry.id).ToString() + "'"
-            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+            $encoded = Get-DocumentRendererCommand (Join-Path $root 'Documentos.ps1') $document $config.printer $entry.id
             Invoke-Renderer $entry $path "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded" 120000 20
             if ($entry.status -eq 'submitted') { $entry.diagnostic.code = 'document_accepted' }
             elseif ($entry.diagnostic.code -eq 'renderer_exit_error') { $entry.diagnostic.code = 'document_send_uncertain' }
@@ -75,6 +89,9 @@ function Process-Job($record, $recordPath, $pdf) {
     if ($record.status -eq 'failed') { Write-Host 'Falha antes do envio. Corrija a conexao/configuracao e solicite uma nova copia no ERP ou bot.' }
 }
 
+# Loading the handlers for validation must never start polling or printing.
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 try {
     if (-not (Test-Path -LiteralPath (Join-Path $root 'config.json') -PathType Leaf)) {
         throw 'Esta pasta nao tem a configuracao do agente. Abra o atalho Eleven Tickets (Zebra) ou Eleven Impressao (A4) na Area de Trabalho. Se o atalho nao existe, extraia todo o ZIP e execute Instalar.cmd.'
@@ -92,12 +109,12 @@ try {
     if (-not $config.token) { throw 'Instalado sem credencial. Execute Instalar.cmd quando receber a credencial exclusiva.' }
     if ($config.profile -eq 'tickets') {
         if (-not (Test-Path -LiteralPath $config.sumatra)) { throw 'SumatraPDF nao encontrado. Execute Instalar.cmd novamente.' }
+        if (@([Drawing.Printing.PrinterSettings]::InstalledPrinters) -notcontains $config.printer) { throw 'A impressora configurada nao esta instalada. Execute Instalar.cmd para selecionar a fila correta.' }
     } else {
         foreach ($helper in @('Documentos.ps1', 'Documentos.cs')) {
             if (-not (Test-Path -LiteralPath (Join-Path $root $helper))) { throw 'Motor PDF nativo ausente. Extraia todo o ZIP e execute Instalar.cmd novamente.' }
         }
     }
-    if (@([Drawing.Printing.PrinterSettings]::InstalledPrinters) -notcontains $config.printer) { throw 'A impressora configurada nao esta instalada. Execute Instalar.cmd para selecionar a fila correta.' }
     $secure = ConvertTo-SecureString $config.token
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $script:token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
@@ -107,8 +124,14 @@ try {
     $claimPath = Join-Path $root 'claim.json'
     $processed = New-Object 'Collections.Generic.HashSet[string]'
     $profile = if ($config.profile -eq 'tickets') { 'tickets' } else { 'documents' }
+    $script:queueCheckPending = $profile -eq 'documents'
+    $script:lastQueueCheck = $null
+    $scanJournal = $true
     Write-Host "Eleven Impressao | $($config.printer) | $profile | agente $script:AgentVersion"
-    if ($profile -eq 'documents') { Write-Host 'Motor PDF nativo do Windows | A4 | sem Sumatra | uma copia por trabalho.' }
+    if ($profile -eq 'documents') {
+        Write-Host 'Motor PDF nativo do Windows | A4 | sem Sumatra | uma copia por trabalho.'
+        Write-Host 'Se a fila travar, abra Eleven Diagnostico A4 na Area de Trabalho.'
+    }
     Write-Host 'Conectando ao ERP. Feche esta janela para parar.'
     $connected = $false
     $paused = $false
@@ -130,7 +153,10 @@ try {
             }
             # Resume only preparation/download. Dispatch is never repeated after a restart.
             $script:stage = 'journal_read'
-            foreach ($file in Get-ChildItem -LiteralPath $journal -Filter '*.json') {
+            # A single local agent owns this journal. Scan on startup and
+            # recovery only, instead of enumerating years of history when idle.
+            $files = if ($scanJournal) { Get-ChildItem -LiteralPath $journal -Filter '*.json' -File }
+            foreach ($file in $files) {
                 if ($processed.Contains($file.FullName)) { continue }
                 $record = $null
                 $script:stage = 'journal_read'
@@ -153,7 +179,13 @@ try {
                 Remove-Item -LiteralPath "$pdf.render" -Recurse -Force -ErrorAction SilentlyContinue
                 $processed.Add($file.FullName) | Out-Null
             }
+            $scanJournal = $profile -ne 'documents'
             $record = $null
+            if ($script:queueCheckPending) {
+                Assert-DocumentQueueReady $config.printer
+                $script:lastQueueCheck = [Diagnostics.Stopwatch]::StartNew()
+                $script:queueCheckPending = $false
+            }
             $claimed = Invoke-DurableClaim $claimPath $journal { param($key); Api 'POST' ("claim?continuous_tickets=true&claim_key=$key") }
             if ($claimed) {
                 $record = $claimed.record
@@ -175,8 +207,12 @@ try {
             if (-not $claimed) { Start-Sleep -Seconds 3 }
         } catch {
             $paused = $true
-            Write-AgentPause $root (Get-AgentPauseDiagnostic $_ $script:stage $record)
-            Start-Sleep -Seconds 30
+            # If the spooler check failed after acknowledging a document there
+            # is no journal to resume. Other failures may have left one.
+            $scanJournal = ($script:stage -ne 'queue_check' -or $null -ne $record)
+            $diagnostic = Get-AgentPauseDiagnostic $_ $script:stage $record
+            Write-AgentPause $root $diagnostic
+            Start-Sleep -Seconds $diagnostic.retry_seconds
         }
     }
 } catch { Write-Host $_.Exception.Message; Read-Host 'Pressione Enter para fechar' }

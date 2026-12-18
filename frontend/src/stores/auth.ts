@@ -18,6 +18,7 @@ export const useAuthStore = defineStore('auth', () => {
   const offlineViewer = ref<NativeOfflineViewer | null>(null)
   const isLoading = ref(false)
   const error = ref<string | null>(null)
+  let verifiedToken: string | null = null
   let checkedAt = 0
   let checking: Promise<boolean> | null = null
   let checkingToken: string | null = null
@@ -25,6 +26,8 @@ export const useAuthStore = defineStore('auth', () => {
   let operationEpoch = 0
   let expiryTimer: ReturnType<typeof setTimeout> | null = null
   const isAuthenticated = computed(() => status.value === 'authenticated' && !!user.value)
+  const canProbeConnection = () => isAuthenticated.value && verifiedToken === token.value && !!verifiedToken && Date.now() - checkedAt > 5000
+  const workingLocally = computed(() => status.value === 'offline' && !!user.value)
   const isReseller = computed(() => user.value?.access_profile === 'reseller')
   const isOwner = computed(() => !isReseller.value && user.value?.role === 'ADMIN' && user.value?.email.toLowerCase() === 'lucas@eleven.com')
   const ownSales = computed(() => user.value?.sales_scope === 'own')
@@ -34,6 +37,7 @@ export const useAuthStore = defineStore('auth', () => {
   function expire() {
     offlineViewer.value = null
     setOfflineReadOnly(null)
+    verifiedToken = null
     cancelExpiryTimer()
     clearNotificationDevice()
     clearCatalogIndex()
@@ -72,14 +76,21 @@ export const useAuthStore = defineStore('auth', () => {
   async function ensureSession(force = false): Promise<boolean> {
     const saved = storedToken()
     if (!saved || !tokenIsCurrent(saved)) { expire(); return false }
-    if (checking && checkingToken === saved) return checking
     const enterOffline = () => {
-      const viewer = isNativeSession() && tokenIsCurrent(saved) && storedToken() === saved ? nativeSessionVault().offlineViewer(saved) : null
-      if (!viewer) return false
+      if (!tokenIsCurrent(saved) || storedToken() !== saved) return false
+      const native = isNativeSession()
+      const viewer = native ? nativeSessionVault().offlineViewer(saved) : null
+      // Only the original, verified in-memory session can keep an operational draft.
+      // Never hydrate permissions from browser storage or the native catalog.
+      const owner = user.value
+      const warm = verifiedToken === saved && token.value === saved && owner?.ativo &&
+        !owner.must_change_password && ['standard', 'reseller'].includes(owner.access_profile || 'standard') &&
+        (!native || (viewer?.id === owner.id && viewer.profile === (owner.access_profile || 'standard')))
+      if (!warm && !viewer) return false
       setOfflineReadOnly(saved)
       offlineViewer.value = viewer
+      if (!warm) { user.value = null; verifiedToken = null }
       status.value = 'offline'
-      user.value = null
       token.value = saved
       checkedAt = 0
       error.value = null
@@ -87,6 +98,8 @@ export const useAuthStore = defineStore('auth', () => {
       return true
     }
     if (!navigator.onLine && enterOffline()) return false
+    if (checking && checkingToken === saved) return checking
+    if (!force && status.value === 'offline' && saved === token.value) return false
     if (!force && isAuthenticated.value && saved === token.value && Date.now() - checkedAt < 60000) return true
     const current = ++generation
     // Keep an already verified view mounted during background validation so an
@@ -113,7 +126,9 @@ export const useAuthStore = defineStore('auth', () => {
           return false
         }
         scheduleExpiry(saved)
+        verifiedToken = saved
         user.value = verified
+        if (!navigator.onLine && enterOffline()) return false
         offlineViewer.value = null
         setOfflineReadOnly(null)
         status.value = 'authenticated'
@@ -231,6 +246,6 @@ export const useAuthStore = defineStore('auth', () => {
     cancelExpiryTimer()
     window.removeEventListener('erp:session-expired', expire)
   })
-  return { user, token, status, offlineViewer, isLoading, error, isAuthenticated, isOwner, isReseller, ownSales, userRole, userName,
+  return { user, token, status, offlineViewer, workingLocally, canProbeConnection, isLoading, error, isAuthenticated, isOwner, isReseller, ownSales, userRole, userName,
            login, logout, expire, ensureSession, changePassword, clearError: () => { error.value = null } }
 })

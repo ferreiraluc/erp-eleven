@@ -122,14 +122,29 @@ async function startNativeScanner() {
   } finally { if (!disposed && run === cameraRun) switching.value = false }
 }
 
-async function listCameras() {
+async function listCameras(): Promise<MediaDeviceInfo[]> {
   try {
     const devices = await navigator.mediaDevices?.enumerateDevices()
-    if (!disposed) cameras.value = (devices || []).filter(device => device.kind === 'videoinput' && device.deviceId)
-  } catch { /* Camera enumeration is optional; facingMode remains available. */ }
+    return (devices || []).filter(device => device.kind === 'videoinput' && device.deviceId)
+  } catch { return [] } // Camera discovery is optional. facingMode remains available.
 }
 
-async function startCamera(deviceId = '') {
+async function initialCamera(saved: string) {
+  // Some browsers delay enumeration until permission. Avoid blocking the actual
+  // camera request on optional lens names. A late result never replaces a choice.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const devices = await Promise.race([
+      listCameras(),
+      new Promise<MediaDeviceInfo[]>(resolve => { timer = setTimeout(() => resolve([]), 300) }),
+    ])
+    if (disposed || detected) return ''
+    cameras.value = devices
+    return preferredScannerCamera(devices, saved)
+  } finally { clearTimeout(timer) }
+}
+
+async function startCamera(device: string | Promise<string>) {
   const run = ++cameraRun
   switching.value = true
   hasTorch.value = false; torch.value = false; zoomRange.value = null
@@ -138,7 +153,7 @@ async function startCamera(deviceId = '') {
     const previous = html5QrCode
     if (previous) { await previous.stop(); if (html5QrCode === previous) html5QrCode = null }
     if (disposed || detected || run !== cameraRun) return
-    const { Html5Qrcode } = await import('html5-qrcode')
+    const [{ Html5Qrcode }, deviceId] = await Promise.all([import('html5-qrcode'), device])
     if (disposed || detected || run !== cameraRun) return
     const scanner = new Html5Qrcode('qr-reader')
     html5QrCode = scanner
@@ -200,16 +215,20 @@ async function startCamera(deviceId = '') {
 
 onMounted(async () => {
   if (nativeScanner) { await startNativeScanner(); return }
-  await listCameras()
   let saved = ''
   try { saved = localStorage.getItem('eleven:scanner:camera') || '' } catch { /* optional preference */ }
-  await startCamera(preferredScannerCamera(cameras.value, saved))
+  await startCamera(initialCamera(saved))
   if (disposed || detected || cameraError.value) return
-  // Labels are available only after camera permission on a first visit.
+  // Existing permission often provides the full list up front. On first visit
+  // or after slow discovery, refresh labels once after opening the stream.
+  if (cameras.value.length > 1 && cameras.value.every(camera => camera.label)
+    && cameras.value.some(camera => camera.deviceId === selectedCamera.value)) return
   const run = cameraRun
-  await listCameras()
-  const preferred = preferredScannerCamera(cameras.value, saved)
-  if (!disposed && !detected && run === cameraRun && preferred && selectedCamera.value && preferred !== selectedCamera.value) await startCamera(preferred)
+  const devices = await listCameras()
+  if (disposed || detected || run !== cameraRun || !devices.length) return
+  cameras.value = devices
+  const preferred = preferredScannerCamera(devices, saved)
+  if (preferred && selectedCamera.value && preferred !== selectedCamera.value) await startCamera(preferred)
 })
 
 async function changeCamera(id: string) {
@@ -300,6 +319,9 @@ function submitManual() {
 }
 @keyframes scanAnim {
   0% { top: 20%; } 100% { top: 80%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line { animation: none; }
 }
 .scanner-hint { text-align: center; font-size: 0.75rem; color: #6b7280; margin-top: 0.5rem; }
 .camera-controls { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }

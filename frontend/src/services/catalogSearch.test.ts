@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { searchable, searchCatalog, cachedItem, type CatalogRow } from './catalogSearch'
+import { buildCatalogIndex, searchable, searchCatalog, cachedItem, type CatalogRow } from './catalogSearch'
 const row = (id: string, name: string, extra: Partial<CatalogRow> = {}): CatalogRow => ({
   id,
   name,
@@ -41,6 +41,33 @@ it('keeps internal QR identity exact and cached quantities explicitly unknown', 
     stock_deposito: null,
     image_data: null,
   })
+})
+it('uses the published QR lookup without inspecting unrelated rows or guessing by SKU', () => {
+  const product = row('a', 'Camiseta', { inventory_code: 'INV-AB1234' })
+  const unrelated = row('b', 'INV-ABC234', { sku_internal: 'INV-ABC234' })
+  const index = buildCatalogIndex([unrelated, product])
+  Object.defineProperty(unrelated, 'is_active', { get: () => { throw new Error('scanned unrelated row') } })
+  expect(searchCatalog(index, ' inv-Ab1234 ', { status: 'active', size: 'G', color: 'Preto' })).toEqual([product])
+  expect(searchCatalog(index, 'INV-ABC234', { status: 'active' })).toEqual([])
+  expect(searchCatalog(index, 'INV-AB1234', { receiving_lot_id: 'lot' })).toEqual([])
+  expect(searchCatalog(index, 'INV-AB1234', { location_stock: 'loja' })).toEqual([])
+  expect(searchCatalog(index, 'INV-AB1234', { status: 'inactive' })).toEqual([])
+})
+it('keeps duplicate QR codes sorted and filtered and isolates successive generations', () => {
+  const code = 'INV-ABC234'
+  const rows = [
+    row('a', 'Camiseta B', { inventory_code: code, group_key: 'group' }),
+    row('b', 'Camiseta A', { inventory_code: code.toLowerCase(), created_at: '2026-10-01' }),
+    row('c', 'Camiseta C', { inventory_code: code, is_active: false }),
+  ]
+  const index = buildCatalogIndex(rows), next = buildCatalogIndex([row('d', 'Outro', { inventory_code: code })])
+  expect(searchCatalog(index, code)).toEqual([rows[1], rows[0], rows[2]])
+  expect(searchCatalog(index, code, { status: 'active', sort_by: 'created_at' }, 1)).toEqual([rows[0]])
+  expect(searchCatalog(index, code, { status: 'active', ungrouped_only: true })).toEqual([rows[1]])
+  expect(searchCatalog(index, code, { brand: 'Outra' })).toEqual([])
+  expect(searchCatalog(index, 'tsirt G')).toHaveLength(3)
+  expect(searchCatalog(next, code).map(r => r.id)).toEqual(['d'])
+  expect(searchCatalog(buildCatalogIndex([]), code)).toEqual([])
 })
 it('bounds UI results for a synthetic catalog of 50,000 products', () => {
   const index = Array.from({ length: 50000 }, (_, i) =>

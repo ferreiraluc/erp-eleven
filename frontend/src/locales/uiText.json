@@ -1,4 +1,12 @@
 {
+  "Sem conexão · Dados salvos": {"pt":"Sem conexão · Dados salvos","es":"Sin conexión · Datos guardados","en":"No connection · Saved data"},
+  "Sem conexão · Rascunho local": {"pt":"Sem conexão · Rascunho local","es":"Sin conexión · Borrador local","en":"No connection · Local draft"},
+  "Reconectar": {"pt":"Reconectar","es":"Reconectar","en":"Reconnect"},
+  "Confira os preços e os saldos do rascunho antes de finalizar.": {"pt":"Confira os preços e os saldos do rascunho antes de finalizar.","es":"Comprueba los precios y saldos del borrador antes de finalizar.","en":"Check draft prices and stock before checkout."},
+  "Conferi os valores": {"pt":"Conferi os valores","es":"Revisé los importes","en":"I reviewed the amounts"},
+  "Sem resultados na cópia local. Confira os filtros ou reconecte.": {"pt":"Sem resultados na cópia local. Confira os filtros ou reconecte.","es":"Sin resultados en la copia local. Comprueba los filtros o vuelve a conectarte.","en":"No local matches. Check the filters or reconnect."},
+  "Conferindo estoque…": {"pt":"Conferindo estoque…","es":"Comprobando inventario…","en":"Checking stock…"},
+  "Rascunho · confira o estoque ao reconectar": {"pt":"Rascunho · confira o estoque ao reconectar","es":"Borrador · revisa el inventario al reconectar","en":"Draft · check stock on reconnect"},
   "Câmbio restaurado para a cotação do sistema": {"pt": "Câmbio restaurado para a cotação do sistema", "es": "Cambio restablecido a la cotización del sistema", "en": "Exchange rate restored to the system rate"},
   "Novo atendimento": {"pt": "Novo atendimento", "es": "Nueva atención", "en": "New checkout"},
   "Não foi possível carregar os rastreamentos.": {

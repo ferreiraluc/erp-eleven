@@ -42,7 +42,8 @@ describe('dashboard lifecycle and session isolation',()=>{
     auth.isReseller=true
     getRates.mockResolvedValue({usd_to_pyg:7500,usd_to_brl:5.2})
     mount();await settle()
-    expect(getRates).toHaveBeenCalledOnce();expect(getAlerts).toHaveBeenCalledOnce();expect(getItems).toHaveBeenCalledOnce()
+    expect(getRates).toHaveBeenCalledOnce();expect(getAlerts).toHaveBeenCalledOnce()
+    expect(getItems).toHaveBeenCalledExactlyOnceWith({ page_size: 8, sort_by: 'updated_at', include_images: false })
     expect(mountPrivate).not.toHaveBeenCalled();expect(mountBell).toHaveBeenCalledOnce()
     expect(checkHealth).not.toHaveBeenCalled()
     expect(element?.querySelector('.inv-card')).not.toBeNull()

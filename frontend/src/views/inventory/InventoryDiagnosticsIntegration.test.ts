@@ -117,6 +117,7 @@ describe('Grouped stock refresh', () => {
     container.querySelector<HTMLButtonElement>('.expand-btn')!.click(); await nextTick()
     container.querySelector<HTMLElement>('.size-chip .chip-label')!.click()
     await nextTick()
+    await vi.dynamicImportSettled()
     button('Save test item').click()
     await vi.waitFor(() => expect(container.querySelector('.group-total-stock')?.textContent).toContain('4'))
     expect(container.querySelector('.size-chip .chip-label')?.textContent).toContain('4')
@@ -140,7 +141,7 @@ describe('Grouped stock refresh', () => {
     expect(container.querySelector('.sel-count')?.textContent).toContain('1')
     Array.from(container.querySelectorAll<HTMLButtonElement>('.selection-bar button')).find(button => button.textContent?.includes('Sel. todos'))!.click(); await nextTick()
     expect(container.querySelector('.sel-count')?.textContent).toContain('1')
-    Array.from(container.querySelectorAll<HTMLButtonElement>('.selection-bar button')).find(button => button.textContent?.includes('Editar'))!.click(); await nextTick()
+    Array.from(container.querySelectorAll<HTMLButtonElement>('.selection-bar button')).find(button => button.textContent?.includes('Editar'))!.click(); await nextTick(); await vi.dynamicImportSettled()
     expect(document.querySelectorAll('.modal-container .product-rows .product-row')).toHaveLength(1)
     expect(document.querySelector('.modal-container .product-rows')?.textContent).toContain('Camiseta sem categoria')
     expect(document.querySelector('.modal-container .product-rows')?.textContent).not.toContain('Camiseta categorizada')
@@ -227,7 +228,7 @@ describe('Unknown stock list and group rendering', () => {
     expect(container.querySelector('.exit-btn')).toBeNull()
     expect((rows[0].querySelector('.move-btn') as HTMLButtonElement).disabled).toBe(true)
     expect((rows[1].querySelector('.move-btn') as HTMLButtonElement).disabled).toBe(false)
-    ;(rows[0].querySelector('.edit-btn') as HTMLButtonElement).click(); await nextTick()
+    ;(rows[0].querySelector('.edit-btn') as HTMLButtonElement).click(); await nextTick(); await vi.dynamicImportSettled()
     expect(container.querySelector('[data-editor-id="missing"]')).not.toBeNull()
     i18n.global.locale.value = 'en'; await nextTick()
     expect(rows[0].querySelector('.list-stock')?.textContent).toContain('Review stock')
@@ -270,7 +271,7 @@ describe('Inventory selection', () => {
     mocks.listItems = [{ ...item, current_stock: 3, stock_loja: 1, stock_deposito: 2 }]
     await mount(); await selectVisibleItem()
 
-    selectionAction('Transferir').click(); await nextTick()
+    selectionAction('Transferir').click(); await nextTick(); await vi.dynamicImportSettled()
     expect(container.querySelector('.modal-overlay .modal-footer')).not.toBeNull()
     await vi.waitFor(() => expect(container.querySelector('.selection-bar')).toBeNull())
     expect(container.querySelector('.card-selected')?.getAttribute('data-item-id')).toBe('visible')
@@ -281,7 +282,7 @@ describe('Inventory selection', () => {
 
     const previousLoads = mocks.loadItems.mock.calls.length
     const previousAlerts = mocks.loadAlerts.mock.calls.length
-    selectionAction('Transferir').click(); await nextTick()
+    selectionAction('Transferir').click(); await nextTick(); await vi.dynamicImportSettled()
     await vi.waitFor(() => expect(container.querySelector('.selection-bar')).toBeNull())
     const check = container.querySelector<HTMLInputElement>('.checkbox-label input')!
     check.checked = true; check.dispatchEvent(new Event('change', { bubbles: true })); await nextTick()
@@ -300,7 +301,7 @@ describe('Inventory selection', () => {
     await mount(); await selectVisibleItem()
 
     const previousLoads = mocks.loadItems.mock.calls.length
-    selectionAction('Editar').click(); await nextTick()
+    selectionAction('Editar').click(); await nextTick(); await vi.dynamicImportSettled()
     expect(container.querySelector('.modal-overlay .product-rows .product-row')).not.toBeNull()
     await vi.waitFor(() => expect(container.querySelector('.selection-bar')).toBeNull())
     await chooseDropdown(container.querySelector('button[aria-label="Campo para editar"]'), 'name_replace')
@@ -326,7 +327,7 @@ describe('Inventory selection', () => {
     })
     await mount(); await selectVisibleItem()
     await vi.waitFor(() => expect(mocks.getGroups).toHaveBeenCalled())
-    selectionAction('Editar').click(); await nextTick()
+    selectionAction('Editar').click(); await nextTick(); await vi.dynamicImportSettled()
     await chooseDropdown(container.querySelector('button[aria-label="Campo para editar"]'), 'name_replace')
     const name = container.querySelector<HTMLInputElement>('.modal-overlay input[aria-label^="Nome de"]')!
     name.value = 'Produto fora do filtro'; name.dispatchEvent(new Event('input', { bubbles: true })); await nextTick()
@@ -337,7 +338,7 @@ describe('Inventory selection', () => {
     expect(container.querySelector('.sel-count')?.textContent).toContain('Itens selecionados: 1')
     expect(container.querySelector('.selection-bar')?.textContent).toContain('fora da lista')
 
-    selectionAction('Transferir').click(); await nextTick()
+    selectionAction('Transferir').click(); await nextTick(); await vi.dynamicImportSettled()
     expect(container.querySelector('.modal-overlay')).toBeNull()
     expect(mocks.transferBulk).not.toHaveBeenCalled()
     expect(container.querySelector('.sel-count')?.textContent).toContain('Itens selecionados: 1')
@@ -412,7 +413,7 @@ describe('Readable automatic grade names', () => {
     for (const id of ['new-1', 'new-2']) { container.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!.click(); await nextTick() }
     expect(container.querySelector('.selection-bar')?.textContent).not.toContain('Grades')
     expect(container.querySelector('.selection-bar')?.textContent).not.toContain('massivo')
-    button('Editar grades').click(); await nextTick()
+    button('Editar grades').click(); await nextTick(); await vi.dynamicImportSettled()
     await vi.waitFor(() => expect(document.querySelector('.grades-dialog')).not.toBeNull())
     expect(document.querySelector('.selected-chips')?.textContent).toContain(item.name)
     expect(mocks.groupItems).not.toHaveBeenCalled()
@@ -424,7 +425,7 @@ describe('Readable automatic grade names', () => {
     await mount()
     expect(container.querySelector('.group-name')?.textContent?.trim()).toBe('Coleção DN0281')
     container.querySelector<HTMLButtonElement>('.expand-btn')!.click(); await nextTick()
-    container.querySelector<HTMLButtonElement>('.group-manage-btn')!.click(); await nextTick()
+    container.querySelector<HTMLButtonElement>('.group-manage-btn')!.click(); await nextTick(); await vi.dynamicImportSettled()
     const ungroup = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(node => node.textContent?.trim() === 'Desagrupar toda a grade')!
     await vi.waitFor(() => expect(ungroup.disabled).toBe(false))
     ungroup.click(); await nextTick()
@@ -453,8 +454,8 @@ describe('Readable automatic grade names', () => {
     await mount()
     button('Selecionar').click(); await nextTick()
     container.querySelector<HTMLElement>('[data-item-id="new-1"]')!.click(); await nextTick()
-    button('Editar grades').click(); await nextTick()
-    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick()
+    button('Editar grades').click(); await nextTick(); await vi.dynamicImportSettled()
+    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick(); await vi.dynamicImportSettled()
     expect(document.body.querySelector('.grade-manager')).not.toBeNull()
     await vi.waitFor(() => expect(mocks.getItemGradeSuggestions).toHaveBeenCalledWith('new-1'))
     await vi.waitFor(() => expect(mocks.getGradeDirectory).toHaveBeenCalledWith(''))
@@ -472,8 +473,8 @@ describe('Readable automatic grade names', () => {
     await mount()
     button('Selecionar').click(); await nextTick()
     container.querySelector<HTMLElement>('[data-item-id="grouped-1"]')!.click(); await nextTick()
-    button('Editar grades').click(); await nextTick()
-    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick()
+    button('Editar grades').click(); await nextTick(); await vi.dynamicImportSettled()
+    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick(); await vi.dynamicImportSettled()
     expect(document.body.querySelector('.grade-manager')).not.toBeNull()
     expect(document.body.textContent).toContain('Grade atual:')
     const remove = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.grade-manager button'))
@@ -493,8 +494,8 @@ describe('Readable automatic grade names', () => {
     await mount()
     button('Selecionar').click(); await nextTick()
     container.querySelector<HTMLElement>('[data-item-id="grouped-1"]')!.click(); await nextTick()
-    button('Editar grades').click(); await nextTick()
-    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick()
+    button('Editar grades').click(); await nextTick(); await vi.dynamicImportSettled()
+    document.querySelector<HTMLButtonElement>('.edit-selected-link')!.click(); await nextTick(); await vi.dynamicImportSettled()
     await vi.waitFor(() => expect(document.body.textContent).toContain('Tênis Givenchy DN0281 outra cor'))
     const destination = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.grade-manager-option'))
       .find(node => node.textContent?.includes('Tênis Givenchy DN0281 outra cor'))!
@@ -516,8 +517,8 @@ describe('Readable automatic grade names', () => {
     for (const id of ['grouped-1', 'grouped-2']) {
       container.querySelector<HTMLElement>(`[data-item-id="${id}"]`)!.click(); await nextTick()
     }
-    button('Editar grades').click(); await nextTick()
-    document.querySelector<HTMLButtonElement>('.open-selected-grade')!.click(); await nextTick()
+    button('Editar grades').click(); await nextTick(); await vi.dynamicImportSettled()
+    document.querySelector<HTMLButtonElement>('.open-selected-grade')!.click(); await nextTick(); await vi.dynamicImportSettled()
     expect(document.body.querySelector('.grade-manager')).not.toBeNull()
     await vi.waitFor(() => expect(mocks.getGradeMembers).toHaveBeenCalledWith(keyA, 1))
     expect(document.body.textContent).toContain('Peças desta grade')

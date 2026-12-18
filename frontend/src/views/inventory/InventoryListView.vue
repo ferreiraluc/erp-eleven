@@ -4,14 +4,14 @@
       <div class="mobile-toolbar-bar">
         <button type="button" class="erp-button erp-button--ghost erp-button--icon" :aria-label="tr('Voltar ao dashboard')" @click="$router.replace('/dashboard')">←</button>
         <div class="mobile-toolbar-title"><strong>{{ tr('Estoque') }}</strong></div>
-        <button type="button" class="erp-button erp-button--primary erp-button--sm mobile-new-item" :disabled="readOnly" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="openCreate" :aria-label="tr('Novo item')">+ {{ tr('Novo') }}</button>
-        <InventoryActionsMenu compact :read-only="readOnly" :is-owner="auth.isOwner" :diagnostics-open="showDiagnostics"
+        <button type="button" class="erp-button erp-button--primary erp-button--sm mobile-new-item" :disabled="readOnly || auth.workingLocally" :title="readOnly ? tr(READ_ONLY_MESSAGE) : undefined" @click="openCreate" :aria-label="tr('Novo item')">+ {{ tr('Novo') }}</button>
+        <InventoryActionsMenu v-if="!auth.workingLocally" compact :read-only="readOnly" :is-owner="auth.isOwner" :diagnostics-open="showDiagnostics"
           @open-deleted="!readOnly && (showDeletedHistory = true)" @toggle-diagnostics="!readOnly && (showDiagnostics = !showDiagnostics)"
           @open-labels="!readOnly && (showLabelTemplates = true)" @open-import="!readOnly && (showImport = true)" @open-receiving="openReceiving(false)" @open-grades="openGradesWorkspace" />
       </div>
       <div class="inventory-toolbar-panel">
     <InventoryHeaderActions
-      :read-only="readOnly"
+      :read-only="readOnly || auth.workingLocally"
       :is-owner="auth.isOwner"
       :diagnostics-open="showDiagnostics"
       @create="openCreate"
@@ -84,9 +84,10 @@
         v-model:grid-zoom="mobileGridZoom"
         zoom-enabled
         :overlay-open="selectionDialogOpen"
+        :selection-disabled="auth.workingLocally"
         :selection-mode="selectionMode"
         :busy="searchBusy"
-        :ready="resultsReady"
+        :ready="resultsReady || auth.workingLocally"
         :result-text="resultCountText"
         @mode="setView"
         @toggle-selection="toggleSelectionMode"
@@ -125,6 +126,7 @@
     </div>
 
     <!-- Empty state -->
+    <p v-else-if="auth.workingLocally && !flatList.length" class="empty-state" role="status">{{ $tr('Sem resultados na cópia local. Confira os filtros ou reconecte.') }}</p>
     <div v-else-if="resultsReady && flatList.length === 0" class="empty-state">
       <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" width="48" height="48">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -415,6 +417,7 @@
         <div class="spinner-sm" aria-hidden="true"></div>
         <span>{{ tr(inventoryStore.loadingMore ? 'Carregando mais itens...' : 'Buscando...') }}</span>
       </div>
+      <button v-else-if="auth.workingLocally && moreLocal" type="button" class="erp-button erp-button--secondary erp-button--sm" @click="searchLocalProducts(searchQuery, true)">{{ tr('Carregar mais') }}</button>
       <template v-else-if="resultsReady && resultTotal > 0">
         <p class="loaded-result-count">{{ loadedCountText }}</p>
         <div v-if="inventoryStore.loadMoreError" class="load-more-error" role="alert">
@@ -516,7 +519,7 @@
 
     <!-- Barra flutuante de seleção -->
     <transition name="sel-bar">
-      <div v-if="selectionMode && selectedIds.length > 0 && !selectionDialogOpen" class="selection-bar">
+      <div v-if="!auth.workingLocally && selectionMode && selectedIds.length > 0 && !selectionDialogOpen" class="selection-bar">
         <div class="sel-summary"><span class="sel-count">{{ tr('Itens selecionados: {count}', { count: selectedIds.length }) }}</span>
           <span class="sel-stock-summary">{{ tr('{grades} grades · {pieces} peças na seleção', { grades: selectedStockSummary.grades ?? tr('Não informado'), pieces: selectedStockSummary.pieces ?? tr('Não informado') }) }}</span>
           <span v-if="selectedOutsideViewCount" class="sel-outside-view">{{ tr('{count} fora da lista atual', { count: selectedOutsideViewCount }) }}</span>
@@ -567,9 +570,8 @@ import { displayStock, hasKnownStock, stockAlertLevel, sumStock, UNKNOWN_STOCK_M
 import { useInventoryI18n } from '@/components/inventory/i18n'
 const { tr, numberLocale } = useInventoryI18n()
 import ErpLoadingState from '@/components/ui/ErpLoadingState.vue'
-import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { defineAsyncComponent, ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import ReceivingLotsModal from '@/components/inventory/ReceivingLotsModal.vue'
 import type { ReceivingCandidate, ReceivingLot } from '@/services/inventoryReceiving'
 import { useInventoryStore } from '@/stores/inventory'
 import { useAuthStore } from '@/stores/auth'
@@ -584,23 +586,9 @@ import { ArrowUpDown, Pencil, Package, SlidersHorizontal, ChevronDown } from 'lu
 import { readPreference, savePreference } from '@/services/inventoryGradeOptions'
 import { inventoryAPI, type InventoryItem, type GroupResponse, type SuggestionResponse } from '@/services/api'
 import BarcodeScanner from '@/components/inventory/BarcodeScanner.vue'
-import ItemFormModal from '@/components/inventory/ItemFormModal.vue'
-import DeletedProductsModal from '@/components/inventory/DeletedProductsModal.vue'
 import MovementModal from '@/components/inventory/MovementModal.vue'
-import ImportModal from '@/components/inventory/ImportModal.vue'
-import BulkDeleteModal from '@/components/inventory/BulkDeleteModal.vue'
 import { useInventoryGradeLinks } from '@/composables/useInventoryGradeLinks'
 import { inventoryGroupName } from '@/services/inventoryGroupNames'
-import BulkEditModal from '@/components/inventory/BulkEditModal.vue'
-import BulkTransferModal from '@/components/inventory/BulkTransferModal.vue'
-import ProductPhotoShare from '@/components/inventory/ProductPhotoShare.vue'
-import ProductPhotoManager from '@/components/inventory/ProductPhotoManager.vue'
-import InventoryCountListModal from '@/components/inventory/InventoryCountListModal.vue'
-import GroupingSuggestionModal from '@/components/inventory/GroupingSuggestionModal.vue'
-import InventoryGradesModal from '@/components/inventory/InventoryGradesModal.vue'
-import GradeMembershipModal from '@/components/inventory/GradeMembershipModal.vue'
-import LabelTemplatesModal from '@/components/inventory/LabelTemplatesModal.vue'
-import InventoryDiagnosticsPanel from '@/components/inventory/InventoryDiagnosticsPanel.vue'
 import InventoryFilters from '@/components/inventory/InventoryFilters.vue'
 import InventoryActionsMenu from '@/components/inventory/InventoryActionsMenu.vue'
 import InventoryHeaderActions from '@/components/inventory/InventoryHeaderActions.vue'
@@ -608,6 +596,22 @@ import InventorySearchBar from '@/components/inventory/InventorySearchBar.vue'
 import InventoryViewControls from '@/components/inventory/InventoryViewControls.vue'
 import InventoryGroupingSuggestions from '@/components/inventory/InventoryGroupingSuggestions.vue'
 import InventorySummaryStats from '@/components/inventory/InventorySummaryStats.vue'
+
+const ReceivingLotsModal = defineAsyncComponent(() => import('@/components/inventory/ReceivingLotsModal.vue').then(module => module.default))
+const ItemFormModal = defineAsyncComponent(() => import('@/components/inventory/ItemFormModal.vue').then(module => module.default))
+const DeletedProductsModal = defineAsyncComponent(() => import('@/components/inventory/DeletedProductsModal.vue').then(module => module.default))
+const ImportModal = defineAsyncComponent(() => import('@/components/inventory/ImportModal.vue').then(module => module.default))
+const BulkDeleteModal = defineAsyncComponent(() => import('@/components/inventory/BulkDeleteModal.vue').then(module => module.default))
+const BulkEditModal = defineAsyncComponent(() => import('@/components/inventory/BulkEditModal.vue').then(module => module.default))
+const BulkTransferModal = defineAsyncComponent(() => import('@/components/inventory/BulkTransferModal.vue').then(module => module.default))
+const ProductPhotoShare = defineAsyncComponent(() => import('@/components/inventory/ProductPhotoShare.vue').then(module => module.default))
+const ProductPhotoManager = defineAsyncComponent(() => import('@/components/inventory/ProductPhotoManager.vue').then(module => module.default))
+const InventoryCountListModal = defineAsyncComponent(() => import('@/components/inventory/InventoryCountListModal.vue').then(module => module.default))
+const GroupingSuggestionModal = defineAsyncComponent(() => import('@/components/inventory/GroupingSuggestionModal.vue').then(module => module.default))
+const InventoryGradesModal = defineAsyncComponent(() => import('@/components/inventory/InventoryGradesModal.vue').then(module => module.default))
+const GradeMembershipModal = defineAsyncComponent(() => import('@/components/inventory/GradeMembershipModal.vue').then(module => module.default))
+const LabelTemplatesModal = defineAsyncComponent(() => import('@/components/inventory/LabelTemplatesModal.vue').then(module => module.default))
+const InventoryDiagnosticsPanel = defineAsyncComponent(() => import('@/components/inventory/InventoryDiagnosticsPanel.vue').then(module => module.default))
 
 const showDiagnostics = ref(false), diagnosticsRevision = ref(0)
 const diagnosticsOpeningId = ref<string | null>(null)
@@ -844,6 +848,7 @@ function clearItemFilters() {
 
 /** Reloads items always respecting the current groupMode (ungrouped_only when in group mode or when filterUngroupedOnly is active) */
 function reloadItems(page = 1, append = false) {
+  if (auth.workingLocally) return searchLocalProducts(searchQuery.value, append)
   return inventoryStore.loadItems(page, append, groupMode.value || filterUngroupedOnly.value)
 }
 
@@ -1096,15 +1101,33 @@ async function loadRelatedItems() {
 }
 
 const deviceItems = ref<InventoryItem[]>([])
-let deviceGeneration=0
-const showDeviceResults = computed(() => deviceItems.value.length>0 && !!(searchBusy.value || searchError.value))
-async function searchLocalProducts(value:string) {
-  const generation=++deviceGeneration
-  deviceItems.value=[]
-  await prepareCatalogIndex(auth.user?.id)
-  const rows=await searchDeviceCatalog(value,{...inventoryStore.filters})
-  if(generation===deviceGeneration)deviceItems.value=rows
+let deviceGeneration = 0
+const moreLocal = ref(false), localBusy = ref(false)
+const showDeviceResults = computed(() => auth.workingLocally || deviceItems.value.length > 0 && !!(searchBusy.value || searchError.value))
+async function searchLocalProducts(value: string, append = false) {
+  const generation = ++deviceGeneration
+  if (!append) deviceItems.value = []
+  localBusy.value = true
+  try {
+    await prepareCatalogIndex(auth.user?.id)
+    if (generation !== deviceGeneration) return
+    const filters = { ...inventoryStore.filters, ungrouped_only: filterUngroupedOnly.value }
+    const rows = await searchDeviceCatalog(value, filters, deviceItems.value.length)
+    if (generation !== deviceGeneration) return
+    deviceItems.value = append ? [...deviceItems.value, ...rows] : rows
+    moreLocal.value = rows.length === 50
+  } finally { if (generation === deviceGeneration) localBusy.value = false }
 }
+watch(() => auth.workingLocally, local => {
+  if (local) {
+    relatedController?.abort()
+    void searchLocalProducts(searchQuery.value)
+  } else {
+    inventoryStore.filters.search = searchQuery.value.trim()
+    void refreshVisibleInventory()
+    void loadSupportData()
+  }
+})
 function guardCached(event:Event,item:InventoryItem) {
   if(!item.catalog_cached)return
   event.preventDefault();event.stopImmediatePropagation()
@@ -1309,6 +1332,7 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(searchQuery, (val) => {
   void searchLocalProducts(val)
   if (searchTimer) clearTimeout(searchTimer)
+  if (auth.workingLocally) return
   searchTimer = setTimeout(() => {
     const trimmed = val.trim()
     if (trimmed === inventoryStore.filters.search) return
@@ -1323,7 +1347,7 @@ watch(searchQuery, (val) => {
 
 // The input already searches locally; updating its debounced server value must
 // not clear/repeat that preview. Other filters still trigger a fresh lookup.
-watch(() => JSON.stringify({ ...inventoryStore.filters, search: undefined }), () => {void searchLocalProducts(searchQuery.value)})
+watch(() => JSON.stringify({ ...inventoryStore.filters, search: undefined, ungrouped_only: filterUngroupedOnly.value }), () => {void searchLocalProducts(searchQuery.value)})
 
 function clearSearch() {
   if (searchTimer) { clearTimeout(searchTimer); searchTimer = null }
@@ -1386,14 +1410,14 @@ async function onSuggestionGrouped(groupKey: string, count: number) {
 
 // Counts describe matching product records, not stock units or only this page.
 const searchPending = computed(() => searchQuery.value.trim() !== (inventoryStore.filters.search || ''))
-const searchBusy = computed(() => searchPending.value || (inventoryStore.loading && !inventoryStore.loadingMore) || (groupMode.value && groupsLoading.value))
-const searchError = computed(() => inventoryStore.error || (groupMode.value && groupsError.value))
-const resultsReady = computed(() => inventoryStore.hasLoaded && !searchBusy.value && !searchError.value && (!groupMode.value || groupsLoaded.value))
+const searchBusy = computed(() => auth.workingLocally ? localBusy.value : searchPending.value || (inventoryStore.loading && !inventoryStore.loadingMore) || (groupMode.value && groupsLoading.value))
+const searchError = computed(() => auth.workingLocally ? null : inventoryStore.error || (groupMode.value && groupsError.value))
+const resultsReady = computed(() => !auth.workingLocally && inventoryStore.hasLoaded && !searchBusy.value && !searchError.value && (!groupMode.value || groupsLoaded.value))
 const matchingGroupItems = computed(() => groupMode.value
   ? backendGroups.value.reduce((total, group) => total + (group.matching_count ?? group.items.length), 0) : 0)
 const resultTotal = computed(() => inventoryStore.pagination.total + matchingGroupItems.value)
 const loadedResultCount = computed(() => inventoryStore.items.length + matchingGroupItems.value)
-const resultCountText = computed(() => qrProduct.value && relatedItems.value.length ? tr('{count} itens exibidos · QR e relacionados',{count:1+relatedItems.value.length}) : resultTotal.value === 1 ? tr('1 item') : tr('{count} itens', { count: resultTotal.value.toLocaleString(numberLocale()) }))
+const resultCountText = computed(() => auth.workingLocally ? tr('{count} itens', { count: deviceItems.value.length }) : qrProduct.value && relatedItems.value.length ? tr('{count} itens exibidos · QR e relacionados',{count:1+relatedItems.value.length}) : resultTotal.value === 1 ? tr('1 item') : tr('{count} itens', { count: resultTotal.value.toLocaleString(numberLocale()) }))
 const loadedCountText = computed(() => tr('{loaded} de {total} itens carregados', {
   loaded: loadedResultCount.value.toLocaleString(numberLocale()), total: resultTotal.value.toLocaleString(numberLocale()),
 }))
@@ -1582,6 +1606,17 @@ onUnmounted(() => {
   document.removeEventListener('click', onDocClick)
 })
 
+async function loadSupportData() {
+  const token = auth.token
+  await Promise.allSettled([
+    inventoryAPI.getSuppliers().then(list => { if (auth.token === token) suppliers.value = list }),
+    inventoryAPI.getDistinctValues().then(dv => {
+      if (auth.token !== token) return
+      distinctBrands.value = uniqueLabels(dv.brands)
+      distinctCategories.value = uniqueLabels(dv.categories)
+    }),
+  ])
+}
 watch(selectionDialogOpen, open => { if (open) filtersOpen.value = false })
 onMounted(async () => {
   void searchLocalProducts(searchQuery.value)
@@ -1589,23 +1624,11 @@ onMounted(async () => {
     inventoryStore.filters.status = route.query.status as string
     activeStatus.value = route.query.status as string
   }
-  await Promise.all([
-    inventoryStore.loadItems(1, false, groupMode.value),
-    inventoryStore.loadAlerts(),
-    groupMode.value ? loadGroupsFiltered() : Promise.resolve(),
-  ])
-  if (!readOnly.value && route.query.new === '1') {
+  if (!auth.workingLocally) await refreshVisibleInventory()
+  if (!auth.workingLocally && !readOnly.value && route.query.new === '1') {
     showItemForm.value = true
   }
-  try {
-    const supplierList = await inventoryAPI.getSuppliers()
-    suppliers.value = supplierList
-  } catch {}
-  try {
-    const dv = await inventoryAPI.getDistinctValues()
-    distinctBrands.value = uniqueLabels(dv.brands)
-    distinctCategories.value = uniqueLabels(dv.categories)
-  } catch {}
+  if (!auth.workingLocally) void loadSupportData()
 
   document.addEventListener('click', onDocClick)
 
@@ -1635,11 +1658,13 @@ onMounted(async () => {
 .mobile-toolbar-bar, .mobile-search-progress { display:none; }
 .inventory-filters-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:44px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:12px;background:white;color:#475569;font:inherit;font-size:.8rem;font-weight:600;cursor:pointer}
 .inventory-filters-trigger.active{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}
+.inventory-filters-trigger:active{opacity:1;background:#dbeafe;border-color:#93b4ee}
+@media (hover:hover){.inventory-filters-trigger:hover{border-color:#93b4ee}}
 .inventory-filters-trigger svg{width:16px;height:16px;flex:none}
 .inventory-filters-trigger .filter-chevron{width:12px;height:12px;transition:transform var(--motion-fast)}
 .inventory-filters-trigger .expanded{transform:rotate(180deg)}
 .filter-count{min-width:18px;padding:1px 4px;border-radius:999px;background:#2563eb;color:white;font-size:.68rem;text-align:center;line-height:1.3}
-.inventory-filter-panel{max-height:min(360px,45vh);overflow:auto;overscroll-behavior:contain;margin:2px 0 10px;padding:12px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc;box-shadow:0 4px 12px #0f172a06}
+.inventory-filter-panel{max-height:min(360px,45vh);max-height:min(360px,45dvh);overflow:auto;overscroll-behavior:contain;margin:2px 0 10px;padding:12px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc;box-shadow:0 4px 12px #0f172a06}
 .active-filter-summary{display:flex;align-items:center;gap:6px;min-width:0;margin:-4px 0 4px;font-size:.72rem;color:#475569}
 .active-filter-summary>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .active-filter-summary>button{flex:none;min-height:32px;padding:4px 8px;font-size:.72rem}
@@ -2009,7 +2034,7 @@ onMounted(async () => {
 .check-box {
   width: 20px; height: 20px; border-radius: 4px; border: 2px solid #d1d5db;
   background: white; display: flex; align-items: center; justify-content: center;
-  cursor: pointer; transition: all 0.15s;
+  cursor: pointer; transition: background-color var(--control-feedback), border-color var(--control-feedback);
 }
 .check-box.checked { background: #3b82f6; border-color: #3b82f6; color: white; }
 
@@ -2027,23 +2052,25 @@ onMounted(async () => {
 .sel-count { font-size: 0.82rem; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .sel-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .sel-btn { padding: 0.38rem 0.75rem; border-radius: 6px; border: none; cursor: pointer; font-size: 0.78rem; font-weight: 600; background: rgba(255,255,255,0.15); color: white; white-space: nowrap; }
-.sel-btn:hover { background: rgba(255,255,255,0.25); }
 .sel-btn-primary { background: #3b82f6; }
-.sel-btn-primary:hover { background: #2563eb; }
 .sel-btn-transfer { background: #7c3aed; }
-.sel-btn-transfer:hover { background: #6d28d9; }
+@media (hover: hover) {
+  .sel-btn:enabled:hover { background: rgba(255,255,255,0.25); }
+  .sel-btn-primary:enabled:hover { background: #2563eb; }
+  .sel-btn-transfer:enabled:hover { background: #6d28d9; }
+}
 .sel-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .sel-label-short { display: none; }
-.sel-bar-enter-active { transition: all 0.25s ease; }
+.sel-bar-enter-active { transition: opacity var(--control-feedback), transform var(--control-feedback); }
 .sel-bar-leave-active { pointer-events: none; }
-.sel-bar-enter-from, .sel-bar-leave-to { opacity: 0; transform: translateX(-50%) translateY(1rem); }
+.sel-bar-enter-from, .sel-bar-leave-to { opacity: 0; transform: translateX(-50%) translateY(4px); }
 @media (max-width: 500px) {
   .selection-bar {
     left: 0.75rem; right: 0.75rem; bottom: 0.75rem;
     transform: none; max-width: none;
     flex-wrap: wrap; gap: 0.4rem;
   }
-  .sel-bar-enter-from, .sel-bar-leave-to { opacity: 0; transform: translateY(1rem); }
+  .sel-bar-enter-from, .sel-bar-leave-to { opacity: 0; transform: translateY(4px); }
   .sel-actions { gap: 0.35rem; }
   .sel-btn { padding: 0.35rem 0.55rem; font-size: 0.72rem; }
   .sel-label-full { display: none; }

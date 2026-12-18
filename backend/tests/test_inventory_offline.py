@@ -48,6 +48,27 @@ def test_projection_is_bounded_private_cache_and_never_returns_costs_originals_o
     assert client.get('/api/inventory/offline-catalog', params={'after_id': 'invalid'}).status_code == 422
 
 
+def test_snapshot_compression_is_negotiated_and_keeps_private_data_out(stock_app):
+    factory, client, owner = stock_app
+    with factory() as db:
+        for _ in range(12):
+            seed(db)
+        db.commit()
+    url = '/api/inventory/offline-catalog'
+    compressed = client.get(url, headers={'Accept-Encoding': 'br, gzip;q=0.8'})
+    assert compressed.headers['content-encoding'] == 'gzip'
+    assert int(compressed.headers['content-length']) < len(compressed.content)
+    assert compressed.headers['cache-control'] == 'no-store'
+    assert 'Accept-Encoding' in compressed.headers['vary']
+    assert len(compressed.json()['items']) == 12
+    assert compressed.json()['owner_id'] == str(owner)
+    assert 'private-original' not in compressed.text
+    for encoding in ('identity', 'gzip;q=0, br', 'gzip;q=bad'):
+        plain = client.get(url, headers={'Accept-Encoding': encoding})
+        assert 'content-encoding' not in plain.headers
+        assert [item['id'] for item in compressed.json()['items']] == [item['id'] for item in plain.json()['items']]
+
+
 def test_inconsistent_stock_stays_unknown_but_legitimate_negative_balance_is_preserved(stock_app):
     factory, client, _ = stock_app
     with factory() as db:

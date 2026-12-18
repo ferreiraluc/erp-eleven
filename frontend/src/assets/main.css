@@ -74,10 +74,6 @@
     transition: background-color var(--motion-fast);
   }
   
-  .btn-primary:hover {
-    background-color: var(--color-brand-700);
-  }
-  
   .btn-primary:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -94,8 +90,13 @@
     transition: background-color var(--motion-fast);
   }
   
-  .btn-secondary:hover {
-    background-color: #f9fafb;
+  @media (hover: hover) {
+    .btn-primary:not(:disabled, [aria-disabled="true"]):hover {
+      background-color: var(--color-brand-700);
+    }
+    .btn-secondary:not(:disabled, [aria-disabled="true"]):hover {
+      background-color: #f9fafb;
+    }
   }
   
   .card {

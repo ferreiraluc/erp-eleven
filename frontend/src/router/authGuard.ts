@@ -11,9 +11,10 @@ export function createAuthGuard(getAuth: () => ReturnType<typeof useAuthStore>) 
     // Returning a redirect from an old guard can override newer Vue navigation.
     if (navigation !== navigationEpoch) return false
     if (storedToken() !== ownerToken && (storedToken() || auth.isLoading)) return false
-    if (auth.status === 'offline') return to.path === '/inventory' ? true : '/inventory'
-    if (to.meta.requiresAuth && !verified) return '/login'
-    if (!verified) return true
+    if (auth.status === 'offline') {
+      if (!auth.workingLocally) return to.path === '/inventory' ? true : '/inventory'
+      if (!['/dashboard', '/inventory', '/pdv'].includes(to.path) || to.query?.pedido_id) return '/dashboard'
+    } else if (!verified) return to.meta.requiresAuth ? '/login' : true
     if (auth.user?.must_change_password && to.path !== '/conta') return '/conta'
     if (to.meta.requiresGuest) return '/dashboard'
     if (auth.isReseller && !resellerCanVisit(to.path)) return '/dashboard'

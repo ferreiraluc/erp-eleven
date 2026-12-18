@@ -4,7 +4,12 @@ $lockStream = $null
 try {
     if ($env:OS -ne 'Windows_NT') { throw 'Instale somente no Windows da loja.' }
     if ($AgentProfile -eq 'documents' -and [Environment]::OSVersion.Version.Major -lt 10) { throw 'O motor PDF nativo exige Windows 10 ou 11.' }
-    foreach ($required in @('Configuracao.ps1', 'Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'Documentos.ps1', 'Documentos.cs')) {
+    $agentFiles = if ($AgentProfile -eq 'documents') {
+        @('Agente.ps1', 'Impressao.ps1', 'Documentos.ps1', 'Documentos.cs')
+    } else {
+        @('Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'Documentos.ps1', 'Documentos.cs')
+    }
+    foreach ($required in (@('Configuracao.ps1') + $agentFiles)) {
         if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $required) -PathType Leaf)) {
             throw 'Pacote incompleto. Use Extrair tudo no ZIP e abra Instalar.cmd na pasta extraida.'
         }
@@ -20,19 +25,36 @@ try {
     catch { throw "Feche $shortcutName antes de atualizar. Aguarde o trabalho atual terminar." }
     $configPath = Join-Path $root 'config.json'
     $existing = if (Test-Path -LiteralPath $configPath) { Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json } else { $null }
-    $printers = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
+    $currentPrinter = if ($existing -and ($existing.profile -eq $AgentProfile -or (-not $existing.profile -and $AgentProfile -eq 'documents'))) { $existing.printer } else { '' }
+    $keepPrinter = $false
+    # An existing HP queue may already be unresponsive. Let the operator
+    # upgrade without calling the driver, or inspect it before installation.
+    if ($AgentProfile -eq 'documents' -and $currentPrinter) {
+        $mode = Read-Host "Enter = manter $currentPrinter | T = trocar impressora | D = diagnosticar sem instalar"
+        if ($mode -eq 'D') {
+            $lockStream.Dispose()
+            $lockStream = $null
+            & (Join-Path $PSScriptRoot 'Documentos.ps1') -Recovery
+            return
+        }
+        if ($mode -notin @('', 'T')) { throw 'Escolha Enter, T ou D.' }
+        $keepPrinter = $mode -ne 'T'
+    }
+    $printers = @(if ($keepPrinter) { $currentPrinter } else { [Drawing.Printing.PrinterSettings]::InstalledPrinters })
+    if ($AgentProfile -eq 'documents') {
+        $printers = @($printers | Where-Object { $_ -notmatch 'Zebra|ZDesigner|ZD220|\bZPL\b' })
+    }
     if (-not $printers.Count) { throw 'Nenhuma impressora instalada. Instale o driver da impressora e teste um PDF no Windows.' }
     if ($AgentProfile -eq 'product_labels') { Write-Host 'Etiquetas de produtos: Zebra ZD220 USB. Feche o antigo Eleven Tickets da Zebra.' }
     elseif ($AgentProfile -eq 'tickets') { Write-Host 'Tickets Zebra ZD220. Selecione a fila USB que imprime no Windows.' }
     else { Write-Host 'Atualizacao do Eleven Impressao (A4). Selecione a fila que ja imprime no Windows.' }
     Write-Host 'O nome do driver pode ser diferente do modelo escrito na impressora.'
     if ($existing) { Write-Host "Destino anterior: $($existing.printer)" }
-    $currentPrinter = if ($existing -and ($existing.profile -eq $AgentProfile -or (-not $existing.profile -and $AgentProfile -eq 'documents'))) { $existing.printer } else { '' }
     $suggested = Get-SuggestedPrinterIndex $printers $AgentProfile $currentPrinter
     for ($i = 0; $i -lt $printers.Count; $i++) { Write-Host "$($i + 1): $($printers[$i])" }
     $prompt = 'Numero da impressora da loja'
     if ($suggested -ge 0) { $prompt += " (Enter = $($suggested + 1))" }
-    $answer = Read-Host $prompt
+    $answer = if ($keepPrinter) { '1' } else { Read-Host $prompt }
     $choice = 0
     if ([string]::IsNullOrWhiteSpace($answer) -and $suggested -ge 0) { $choice = $suggested + 1 }
     elseif (-not [int]::TryParse($answer, [ref]$choice)) { throw 'Selecione o numero de uma impressora instalada.' }
@@ -70,7 +92,7 @@ try {
         token = Get-AgentToken $existing $secret
     }
     # Preserve the device identity and journal; upgrading must not replay jobs.
-    foreach ($file in @('Agente.ps1', 'Impressao.ps1', 'TicketContinuo.ps1', 'AgenteEtiquetas.ps1', 'Etiquetas.ps1', 'Documentos.ps1', 'Documentos.cs')) {
+    foreach ($file in $agentFiles) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $root -Force
     }
     Save-AgentConfig $configPath $config
@@ -82,6 +104,14 @@ try {
     $shortcut.Arguments = '-NoLogo -NoProfile -NoExit -ExecutionPolicy Bypass -File "' + (Join-Path $root $entryPoint) + '"'
     $shortcut.WorkingDirectory = $root
     $shortcut.Save()
+    if ($AgentProfile -eq 'documents') {
+        $diagnostic = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Eleven Diagnostico A4.lnk'))
+        $diagnostic.TargetPath = $shortcut.TargetPath
+        $diagnostic.Arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $root 'Documentos.ps1') + '" -Recovery'
+        $diagnostic.WorkingDirectory = $root
+        $diagnostic.Save()
+        Write-Host 'Eleven Diagnostico A4 verifica a fila sem enviar documentos.'
+    }
     Write-Host "Atualizado. Abra $shortcutName na Area de Trabalho para conectar."
     Write-Host 'Nao abra Agente.ps1 ou Impressao.ps1 na pasta do download. Use o atalho instalado.'
     Write-Host 'O nome da impressora sera atualizado no ERP ao conectar. O historico foi preservado.'
